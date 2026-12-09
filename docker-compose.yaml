@@ -7,3 +7,7 @@ services:
       # Host nginx terminates TLS and proxies here. Tighten to
       # "127.0.0.1:5173:80" if that nginx runs directly on the host.
       - "5173:80"
+    volumes:
+      # Firmware images are not in git: drop new .bin files in
+      # ~/preen-web-console/bin and they are offered by the flash modal.
+      - ./bin:/usr/share/nginx/html/bin:ro

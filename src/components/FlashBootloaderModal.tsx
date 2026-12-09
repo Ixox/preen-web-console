@@ -1,5 +1,6 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
+import { Trans, useTranslation } from 'react-i18next';
 import {
   describeBootloaderFlashError,
   flashBootloader,
@@ -7,6 +8,8 @@ import {
 } from '../serial/bootloaderFlash';
 import { isWebUsbSupported, requestDfuDevice } from '../serial/dfuse';
 import type { USBDevice } from '../serial/webUsb';
+import { type AvailableFirmware, formatFirmwareVersion } from '../firmware/availableFirmware';
+import { fetchFirmwareBytes, loadLatestBootloader } from '../firmware/firmwareFiles';
 
 const ORANGE = '#f0932b';
 const GREEN = '#37b24d';
@@ -164,6 +167,7 @@ const StatusLine = styled.div<{ $ok: boolean }>`
 
 const Actions = styled.div`
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   justify-content: flex-end;
   padding: 14px 18px;
@@ -199,10 +203,10 @@ const CloseButton = styled(Button)`
 type Phase = 'file' | 'dfu' | 'flash' | 'done';
 type StepKey = 'file' | 'dfu' | 'flash';
 
-const STEPS: { key: StepKey; label: string }[] = [
-  { key: 'file', label: 'Choose your bootloader file' },
-  { key: 'dfu', label: 'Select DFU device' },
-  { key: 'flash', label: 'Flash bootloader' },
+const STEPS: { key: StepKey; labelKey: string }[] = [
+  { key: 'file', labelKey: 'bootloaderFlash.stepFile' },
+  { key: 'dfu', labelKey: 'bootloaderFlash.stepDfu' },
+  { key: 'flash', labelKey: 'bootloaderFlash.stepFlash' },
 ];
 
 const PHASE_INDEX: Record<Phase, number> = { file: 0, dfu: 1, flash: 2, done: 3 };
@@ -212,9 +216,11 @@ function formatSpeed(bytesPerSec: number): string {
 }
 
 export function FlashBootloaderModal({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [phase, setPhase] = useState<Phase>('file');
-  const [file, setFile] = useState<File | null>(null);
+  const [file, setFile] = useState<{ name: string; size: number } | null>(null);
+  const [bundled, setBundled] = useState<AvailableFirmware | null>(null);
   const [device, setDevice] = useState<USBDevice | null>(null);
   const [progress, setProgress] = useState({ loaded: 0, total: 0 });
   const [speed, setSpeed] = useState(0);
@@ -227,35 +233,69 @@ export function FlashBootloaderModal({ onClose }: { onClose: () => void }) {
   const webUsb = isWebUsbSupported();
   const busy = flashing;
 
+  useEffect(() => {
+    let alive = true;
+    void loadLatestBootloader().then((fw) => {
+      if (alive) setBundled(fw);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   const pickFile = useCallback(() => {
     inputRef.current?.click();
   }, []);
 
-  const onFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const chosen = e.target.files?.[0];
-    e.target.value = '';
-    if (!chosen) return;
-    const problem = validateBootloaderFile(chosen.name, chosen.size);
-    if (problem) {
-      setError(problem);
+  const acceptBytes = useCallback(
+    (name: string, bytes: Uint8Array) => {
+      const problem = validateBootloaderFile(name, bytes.byteLength);
+      if (problem) {
+        setError(problem);
+        setErrorStep('file');
+        setFile(null);
+        bytesRef.current = null;
+        setBytesReady(false);
+        return;
+      }
+      setError(null);
+      setErrorStep(null);
+      setFile({ name, size: bytes.byteLength });
+      bytesRef.current = bytes;
+      setBytesReady(true);
+      setPhase('dfu');
+    },
+    [],
+  );
+
+  const onFileChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const chosen = e.target.files?.[0];
+      e.target.value = '';
+      if (!chosen) return;
+
+      // Read the file now so the Flash click can start the transfer immediately.
+      void chosen.arrayBuffer().then((buffer) => {
+        acceptBytes(chosen.name, new Uint8Array(buffer));
+      });
+    },
+    [acceptBytes],
+  );
+
+  const selectBundled = useCallback(async () => {
+    if (!bundled) return;
+    setError(null);
+    setErrorStep(null);
+    try {
+      acceptBytes(bundled.file, await fetchFirmwareBytes(bundled));
+    } catch (e) {
+      setError(t('bootloaderFlash.bundledFailed', { msg: (e as Error).message }));
       setErrorStep('file');
       setFile(null);
       bytesRef.current = null;
       setBytesReady(false);
-      return;
     }
-    setError(null);
-    setErrorStep(null);
-    setFile(chosen);
-    bytesRef.current = null;
-    setBytesReady(false);
-    setPhase('dfu');
-    // Read the file now so the Flash click can start the transfer immediately.
-    void chosen.arrayBuffer().then((buffer) => {
-      bytesRef.current = new Uint8Array(buffer);
-      setBytesReady(true);
-    });
-  }, []);
+  }, [acceptBytes, bundled, t]);
 
   const selectDfu = useCallback(async () => {
     setError(null);
@@ -329,42 +369,47 @@ export function FlashBootloaderModal({ onClose }: { onClose: () => void }) {
 
   const action = (() => {
     if (phase === 'file' || errorStep === 'file') {
-      return { label: 'Choose bootloader', onClick: pickFile, disabled: false };
+      return { label: t('bootloaderFlash.choose'), onClick: pickFile, disabled: false };
     }
     if (phase === 'dfu' || errorStep === 'dfu') {
-      return { label: 'Select DFU', onClick: () => void selectDfu(), disabled: !webUsb };
+      return {
+        label: t('bootloaderFlash.selectDfu'),
+        onClick: () => void selectDfu(),
+        disabled: !webUsb,
+      };
     }
     if (phase === 'flash' || errorStep === 'flash') {
       return {
-        label: flashing ? 'Flashing…' : 'Flash !',
+        label: flashing ? t('bootloaderFlash.flashing') : t('bootloaderFlash.flash'),
         onClick: () => void startFlash(),
         disabled: flashing || !bytesReady,
       };
     }
-    return { label: 'Close', onClick: onClose, disabled: false };
+    return { label: t('bootloaderFlash.close'), onClick: onClose, disabled: false };
   })();
+
+  const showFileChoices = phase === 'file' && !errorStep;
 
   return (
     <Overlay onClick={() => !busy && onClose()}>
       <Modal onClick={(e) => e.stopPropagation()}>
         <Header>
-          <span>Flash bootloader</span>
+          <span>{t('bootloaderFlash.title')}</span>
           <CloseButton type="button" onClick={onClose} disabled={busy}>
-            Close
+            {t('bootloaderFlash.close')}
           </CloseButton>
         </Header>
 
         <Body>
           <Hint>
-            To start, the PreenFM3 must be in <strong>DFU mode</strong>. Enter DFU mode from the
-            bootloader, or with the jumper/button on the PCB. On Linux you need a udev rule for{' '}
-            <code>0483:df11</code>. The console connection drops while the device is in DFU mode.
+            <Trans
+              i18nKey="bootloaderFlash.hint"
+              components={{ strong: <strong />, code: <code /> }}
+            />
           </Hint>
 
           {!webUsb ? (
-            <StatusLine $ok={false}>
-              WebUSB is not available in this browser. Use Chrome or Edge over https or localhost.
-            </StatusLine>
+            <StatusLine $ok={false}>{t('bootloaderFlash.noWebUsb')}</StatusLine>
           ) : null}
 
           <StepList>
@@ -372,17 +417,22 @@ export function FlashBootloaderModal({ onClose }: { onClose: () => void }) {
               <StepItem key={def.key}>
                 <Step $status={stepStatus(i)}>
                   <StepIcon $status={stepStatus(i)}>{stepIcon(i)}</StepIcon>
-                  {def.label}
+                  {t(def.labelKey)}
                 </Step>
                 {def.key === 'file' && file ? (
                   <StepDetail>
-                    {file.name} — {(file.size / 1024).toFixed(1)} KB
+                    {t('bootloaderFlash.fileDetail', {
+                      name: file.name,
+                      size: (file.size / 1024).toFixed(1),
+                    })}
                   </StepDetail>
                 ) : null}
                 {def.key === 'dfu' && device ? (
                   <StepDetail>
-                    DFU device selected (0x{device.vendorId.toString(16).padStart(4, '0')}:
-                    {device.productId.toString(16).padStart(4, '0')})
+                    {t('bootloaderFlash.deviceDetail', {
+                      vendorId: device.vendorId.toString(16).padStart(4, '0'),
+                      productId: device.productId.toString(16).padStart(4, '0'),
+                    })}
                   </StepDetail>
                 ) : null}
               </StepItem>
@@ -396,26 +446,38 @@ export function FlashBootloaderModal({ onClose }: { onClose: () => void }) {
               </ProgressTrack>
               <ProgressRow>
                 <span>
-                  {pct.toFixed(0)} % — {(progress.loaded / 1024).toFixed(1)} /{' '}
-                  {(progress.total / 1024).toFixed(1)} KB
+                  {t('bootloaderFlash.progress', {
+                    pct: pct.toFixed(0),
+                    loaded: (progress.loaded / 1024).toFixed(1),
+                    total: (progress.total / 1024).toFixed(1),
+                  })}
                 </span>
                 <span>{formatSpeed(speed)}</span>
               </ProgressRow>
             </>
           ) : null}
 
-          {phase === 'done' ? (
-            <StatusLine $ok>
-              Bootloader flashed. Don't forget to disconnect the boot0 jumper if you used it.
-            </StatusLine>
-          ) : null}
+          {phase === 'done' ? <StatusLine $ok>{t('bootloaderFlash.done')}</StatusLine> : null}
           {error ? <StatusLine $ok={false}>{error}</StatusLine> : null}
         </Body>
 
         <Actions>
-          <Button type="button" onClick={action.onClick} disabled={action.disabled}>
-            {action.label}
-          </Button>
+          {showFileChoices ? (
+            <>
+              <Button type="button" onClick={pickFile}>
+                {t('bootloaderFlash.fromFile')}
+              </Button>
+              {bundled ? (
+                <Button type="button" onClick={() => void selectBundled()}>
+                  {t('bootloaderFlash.bundled', { version: formatFirmwareVersion(bundled) })}
+                </Button>
+              ) : null}
+            </>
+          ) : (
+            <Button type="button" onClick={action.onClick} disabled={action.disabled}>
+              {action.label}
+            </Button>
+          )}
         </Actions>
 
         <input

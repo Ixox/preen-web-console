@@ -20,11 +20,18 @@ pulls it with `docker compose`.
 | [`Dockerfile`](../Dockerfile) | Two stages: `node:22-alpine` runs `npm ci` + `npm run build`; `nginx:1.27-alpine` serves `dist/` on port 80. |
 | [`deploy/nginx.conf`](../deploy/nginx.conf) | Container nginx: SPA fallback, gzip, long cache on `/assets/`, no-cache on `index.html`. |
 | [`.dockerignore`](../.dockerignore) | Keeps `node_modules`, `dist`, `.git`, `coverage` and editor dirs out of the build context. |
-| [`docker-compose.yaml`](../docker-compose.yaml) | One service: the image with the `XXX` version placeholder, `restart: always`, `5173:80`. |
+| [`docker-compose.yaml`](../docker-compose.yaml) | One service: the image with the `XXX` version placeholder, `restart: always`, `5173:80`, and `./bin` bind-mounted read-only. |
 | [`Jenkinsfile`](../Jenkinsfile) | Clone → test → build/tag/push → deploy over SSH. |
 
 The application is a **static SPA**: there is no backend, no database and no
-volume, and no external API: everything it needs is the USB console.
+external API: everything it needs is the USB console. The single mount is the
+`bin/` folder holding the firmware images offered by the flash modal (see §5.1).
+
+`bin/` is **not in git** — it holds ~1.2 MB per firmware version, and the flash
+modals list it at runtime (`fetch('bin/')` against the nginx `autoindex_format
+json` listing) instead of at build time. Dropping a new `.bin` there is enough;
+nothing is rebuilt or redeployed. Names must be `p3_<major>_<minor>.bin` for
+firmware, `p3_boot_<major>_<minor>.bin` for bootloaders.
 
 ---
 
@@ -38,7 +45,10 @@ What happens:
 
 1. `npm ci` using the committed `package-lock.json`.
 2. `npm run build` (`tsc -b && vite build`) → `dist/`.
-3. The `dist/` tree is copied into an `nginx:alpine` image.
+3. The `dist/` tree is copied into an `nginx:alpine` image, plus an empty
+   `/usr/share/nginx/html/bin` placeholder. Firmware images are **never** baked
+   into the image: `.dockerignore` excludes `bin/`, and the container gets the
+   folder from the host through the bind mount.
 
 Local test run:
 
@@ -58,6 +68,9 @@ Image size is about 49 MB.
 - `try_files $uri $uri/ /index.html` — deep links work even though the app has no
   client-side router.
 - `/assets/` (Vite's content-hashed files) — `expires 1y`, `Cache-Control: public, immutable`.
+- `/bin/` — JSON directory listing (`autoindex_format json`) so the flash modal
+  discovers the firmware images at runtime, plus the images themselves with the
+  same one-year cache.
 - `/index.html` — `Cache-Control: no-cache`, so a new deploy is picked up at once.
 - gzip for text, CSS, JS, JSON and SVG.
 
@@ -98,7 +111,9 @@ the ID of the existing GitHub credential (e.g. `github-xavier`).
 ```
 ~/preen-web-console/
 ├── docker-compose.yaml   # version placeholders already replaced by Jenkins
-└── (nothing else — the app is stateless)
+└── bin/                  # firmware images, bind-mounted into the container
+    ├── p3_1_99.bin
+    └── ...
 ```
 
 Sibling of kcg's `~/kcg-prod`. `docker compose up -d` pulls the new tag (the tag
@@ -114,11 +129,42 @@ services:
     restart: always
     ports:
       - "5173:80"
+    volumes:
+      - ./bin:/usr/share/nginx/html/bin:ro
 ```
 
 If the host nginx runs directly on the machine (not in a container), the port
 can be tightened to `"127.0.0.1:5173:80"` so the app is only reachable through
 the proxy.
+
+### 5.1 Firmware images (`bin/`)
+
+Both flash modals (*Flash firmware* and *Flash bootloader*) offer the same two
+sources: a file picked from the computer, and the newest image already on the
+server, shown as **Firmware x.yy** or **Bootloader x.yy**. The second source
+reads `~/preen-web-console/bin/`, so updating it does not need a new image or a
+new Jenkins build:
+
+```sh
+scp p3_1_100.bin p3_boot_1_11.bin xavier@192.168.1.4:~/preen-web-console/bin/
+```
+
+`p3_<major>_<minor>.bin` feeds the firmware button, `p3_boot_<major>_<minor>.bin`
+the bootloader button; the highest version of each kind wins.
+
+Reloading the page is enough. The container sees the folder through the
+read-only bind mount; nginx serves both the JSON listing (`location = /bin/`,
+`autoindex_format json`) and the files (`location /bin/`, cached one year since
+the names are versioned).
+
+Jenkins pre-creates `~/preen-web-console/bin` before `docker compose up -d`:
+Docker would otherwise create a missing bind source itself, owned by `root`,
+and the `scp` above would fail with *permission denied*.
+
+The image itself contains no firmware: `.dockerignore` keeps `bin/` out of the
+build context, and the folder only exists inside the container because of the
+mount. `vite dev` and `vite preview` serve the local `bin/` directly, so the
+button behaves the same outside Docker.
 
 ---
 
@@ -215,3 +261,5 @@ requires `docker compose pull` before every `up -d`.
 | `404` on a deep link | `deploy/nginx.conf` was not copied, or `try_files` was edited out. |
 | Old version still served | `Cache-Control` on `index.html` lost, or the reverse proxy caches HTML. |
 | Jenkins clone fails | `GIT_CREDENTIALS` does not match a credential ID, or the repo is private and the credential lacks access. |
+| No **Firmware x.yy** / **Bootloader x.yy** button in a flash modal | `~/preen-web-console/bin` is empty, not mounted, or holds no file named `p3_<major>_<minor>.bin` / `p3_boot_<major>_<minor>.bin`. Check `curl https://<host>/bin/` returns a JSON listing. |
+| `permission denied` when copying a firmware to `bin/` | The folder was created by Docker as `root`; recreate it: `sudo rm -rf ~/preen-web-console/bin && mkdir ~/preen-web-console/bin`, then `docker compose up -d`. |

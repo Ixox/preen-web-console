@@ -83,6 +83,7 @@ editor is a view over the current patch.
 | `src/midi/` | MIDI/NRPN backend: transport, NRPN encode/decode, patch serialization, capabilities, MIDI-specific UI. |
 | `src/serial/` | USB-console backend: serial connection, console protocol, parameter table, parsing, patch sync hooks. |
 | `src/params/` | Protocol-neutral enums, ranges, scaling, firmware constants and the capability model. No wire addresses should leak out of here. |
+| `src/firmware/` | Firmware and bootloader images offered by the two flash modals: `availableFirmware.ts` (pure parsing/version selection of `p3_<major>_<minor>.bin` and `p3_boot_<major>_<minor>.bin`) and `firmwareFiles.ts` (lists `bin/` at runtime, fetches the bytes). `bin/` is not in git: it is bind-mounted from the host — see `doc/docker_deployment.md`. |
 | `src/algo/` | The 32 FM algorithm definitions plus SVG rendering and IM-index math. |
 | `src/types/` | Domain TypeScript types (`patch`, `adsr`, `lfo`, `modulation`, `waveform`, …). |
 | `src/theme/` | Dark/light themes, global styles, fonts, layout widths, theme store/toggle. |

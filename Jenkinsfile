@@ -81,7 +81,9 @@ pipeline {
 
                     sshagent(['kcg-credentials']) {
                         // First deploy: the target folder does not exist yet.
-                        sh "ssh -o StrictHostKeyChecking=no ${DEPLOY_USER}@${DEPLOY_HOST} 'mkdir -p ~/${DEPLOY_DIR}'"
+                        // `bin/` is bind-mounted and must exist beforehand,
+                        // otherwise Docker creates it owned by root.
+                        sh "ssh -o StrictHostKeyChecking=no ${DEPLOY_USER}@${DEPLOY_HOST} 'mkdir -p ~/${DEPLOY_DIR}/bin'"
                         sh "scp -o StrictHostKeyChecking=no docker-compose.yaml ${DEPLOY_USER}@${DEPLOY_HOST}:./${DEPLOY_DIR}/"
                         sh """
                             ssh -o StrictHostKeyChecking=no ${DEPLOY_USER}@${DEPLOY_HOST} << END

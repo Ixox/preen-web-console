@@ -14,6 +14,10 @@ dist
 dist-ssr
 *.local
 
+# Firmware images served by the flash modal: filled on the deployment host,
+# never committed (they are ~1.2 MB per version).
+/bin/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

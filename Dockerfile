@@ -19,4 +19,8 @@ FROM nginx:1.27-alpine
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/dist /usr/share/nginx/html
 
+# Firmware images are mounted from the host at deploy time (see
+# docker-compose.yaml); the empty folder keeps nginx quiet without the mount.
+RUN mkdir -p /usr/share/nginx/html/bin
+
 EXPOSE 80

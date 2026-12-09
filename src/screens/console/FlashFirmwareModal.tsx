@@ -1,7 +1,10 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
+import { Trans, useTranslation } from 'react-i18next';
 import { getPreenfm3Serial } from '../../serial/Preenfm3Serial';
 import { startFirmwareFlash, uploadFirmware } from '../../serial/firmwareFlash';
+import { type AvailableFirmware, formatFirmwareVersion } from '../../firmware/availableFirmware';
+import { fetchFirmwareBytes, loadLatestFirmware } from '../../firmware/firmwareFiles';
 
 /** Firmware must fit the application region (1920 KB). */
 export const MAX_FIRMWARE_BYTES = 1920 * 1024;
@@ -162,6 +165,7 @@ const StatusLine = styled.div<{ $ok: boolean }>`
 
 const Actions = styled.div`
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   justify-content: flex-end;
   padding: 14px 18px;
@@ -197,10 +201,10 @@ const CloseButton = styled(Button)`
 type Phase = 'file' | 'uploading' | 'ready' | 'flashing' | 'done';
 type StepKey = 'file' | 'update' | 'flash';
 
-const STEPS: { key: StepKey; label: string }[] = [
-  { key: 'file', label: 'Select firmware file' },
-  { key: 'update', label: 'Prepare firmware' },
-  { key: 'flash', label: 'Ready to flash. press Flash' },
+const STEPS: { key: StepKey; labelKey: string }[] = [
+  { key: 'file', labelKey: 'firmwareFlash.stepFile' },
+  { key: 'update', labelKey: 'firmwareFlash.stepPrepare' },
+  { key: 'flash', labelKey: 'firmwareFlash.stepReady' },
 ];
 
 const PHASE_INDEX: Record<Phase, number> = { file: 0, uploading: 1, ready: 2, flashing: 2, done: 3 };
@@ -210,9 +214,11 @@ function formatSpeed(bytesPerSec: number): string {
 }
 
 export function FlashFirmwareModal({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [phase, setPhase] = useState<Phase>('file');
-  const [file, setFile] = useState<File | null>(null);
+  const [file, setFile] = useState<{ name: string; size: number } | null>(null);
+  const [bundled, setBundled] = useState<AvailableFirmware | null>(null);
   const [progress, setProgress] = useState({ loaded: 0, total: 0 });
   const [speed, setSpeed] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -221,6 +227,16 @@ export function FlashFirmwareModal({ onClose }: { onClose: () => void }) {
   const [bytesReady, setBytesReady] = useState(false);
 
   const busy = phase === 'uploading' || flashing;
+
+  useEffect(() => {
+    let alive = true;
+    void loadLatestFirmware().then((fw) => {
+      if (alive) setBundled(fw);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const pickFile = useCallback(() => {
     inputRef.current?.click();
@@ -252,6 +268,7 @@ export function FlashFirmwareModal({ onClose }: { onClose: () => void }) {
           setProgress({ loaded, total });
         },
       );
+      setBytesReady(true);
       setPhase('ready');
     } catch (e) {
       setError((e as Error).message);
@@ -260,22 +277,14 @@ export function FlashFirmwareModal({ onClose }: { onClose: () => void }) {
     }
   }, []);
 
-  const onFileChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const chosen = e.target.files?.[0];
-      e.target.value = '';
-      if (!chosen) return;
-
-      if (!/\.bin$/i.test(chosen.name)) {
-        setError('Please choose a .bin firmware file.');
-        setErrorStep('file');
-        setFile(null);
-        setBytesReady(false);
-        return;
-      }
-      if (chosen.size > MAX_FIRMWARE_BYTES) {
+  const selectFile = useCallback(
+    (name: string, bytes: Uint8Array) => {
+      if (bytes.byteLength > MAX_FIRMWARE_BYTES) {
         setError(
-          `Firmware is too large (${(chosen.size / 1024).toFixed(0)} KB). Maximum is 1920 KB.`,
+          t('firmwareFlash.tooLarge', {
+            size: (bytes.byteLength / 1024).toFixed(0),
+            max: MAX_FIRMWARE_BYTES / 1024,
+          }),
         );
         setErrorStep('file');
         setFile(null);
@@ -285,17 +294,47 @@ export function FlashFirmwareModal({ onClose }: { onClose: () => void }) {
 
       setError(null);
       setErrorStep(null);
-      setFile(chosen);
+      setFile({ name, size: bytes.byteLength });
       setBytesReady(false);
-      // Read the file now so the upload starts without a second wait.
+      void runUpload(bytes, bytes.byteLength);
+    },
+    [runUpload, t],
+  );
+
+  const onFileChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const chosen = e.target.files?.[0];
+      e.target.value = '';
+      if (!chosen) return;
+
+      if (!/\.bin$/i.test(chosen.name)) {
+        setError(t('firmwareFlash.wrongExtension'));
+        setErrorStep('file');
+        setFile(null);
+        setBytesReady(false);
+        return;
+      }
+
       void chosen.arrayBuffer().then((buffer) => {
-        const bytes = new Uint8Array(buffer);
-        setBytesReady(true);
-        void runUpload(bytes, chosen.size);
+        selectFile(chosen.name, new Uint8Array(buffer));
       });
     },
-    [runUpload],
+    [selectFile, t],
   );
+
+  const selectBundled = useCallback(async () => {
+    if (!bundled) return;
+    setError(null);
+    setErrorStep(null);
+    try {
+      selectFile(bundled.file, await fetchFirmwareBytes(bundled));
+    } catch (e) {
+      setError(t('firmwareFlash.bundledFailed', { msg: (e as Error).message }));
+      setErrorStep('file');
+      setFile(null);
+      setBytesReady(false);
+    }
+  }, [bundled, selectFile, t]);
 
   const startFlash = useCallback(async () => {
     if (!bytesReady) return;
@@ -338,37 +377,33 @@ export function FlashFirmwareModal({ onClose }: { onClose: () => void }) {
   const pct = progress.total > 0 ? Math.min(100, (progress.loaded / progress.total) * 100) : 0;
   const showProgress = phase === 'uploading' && progress.total > 0;
 
-  const action = (() => {
+  const primaryAction = (() => {
     if (phase === 'done') {
-      return { label: 'Close', onClick: onClose, disabled: false };
+      return { label: t('firmwareFlash.close'), onClick: onClose, disabled: false };
     }
     if (phase === 'uploading') {
-      return { label: 'Updating…', onClick: () => {}, disabled: true };
-    }    if (phase === 'ready' || phase === 'flashing') {
-      return {
-        label: flashing ? 'Flashing…' : 'Flash',
-        onClick: () => void startFlash(),
-        disabled: flashing || !bytesReady,
-      };
+      return { label: t('firmwareFlash.updating'), onClick: () => {}, disabled: true };
     }
-    return { label: 'Select firmware file', onClick: pickFile, disabled: false };
+    return {
+      label: flashing ? t('firmwareFlash.flashing') : t('firmwareFlash.flash'),
+      onClick: () => void startFlash(),
+      disabled: flashing || !bytesReady,
+    };
   })();
 
   return (
     <Overlay onClick={() => !busy && onClose()}>
       <Modal onClick={(e) => e.stopPropagation()}>
         <Header>
-          <span>Flash firmware</span>
+          <span>{t('firmwareFlash.title')}</span>
           <CloseButton type="button" onClick={onClose} disabled={busy}>
-            Close
+            {t('firmwareFlash.close')}
           </CloseButton>
         </Header>
 
         <Body>
           <Hint>
-            Requires bootloader 1.10 or newer. Choose a firmware <code>.bin</code> file (max 1920
-            KB). It is uploaded to the SD card, then the device reboots into its bootloader to
-            flash it.
+            <Trans i18nKey="firmwareFlash.hint" components={{ code: <code /> }} />
           </Hint>
 
           <StepList>
@@ -376,18 +411,24 @@ export function FlashFirmwareModal({ onClose }: { onClose: () => void }) {
               <StepItem key={def.key}>
                 <Step $status={stepStatus(i)}>
                   <StepIcon $status={stepStatus(i)}>{stepIcon(i)}</StepIcon>
-                  {def.label}
+                  {t(def.labelKey)}
                 </Step>
                 {def.key === 'file' && file ? (
                   <StepDetail>
-                    {file.name} — {(file.size / 1024).toFixed(1)} KB
+                    {t('firmwareFlash.fileDetail', {
+                      name: file.name,
+                      size: (file.size / 1024).toFixed(1),
+                    })}
                   </StepDetail>
                 ) : null}
                 {def.key === 'update' && phase !== 'file' && file ? (
                   <StepDetail>
                     {phase === 'uploading'
-                      ? `Uploading… ${(progress.loaded / 1024).toFixed(0)} / ${(file.size / 1024).toFixed(0)} KB`
-                      : 'Uploaded to the SD card'}
+                      ? t('firmwareFlash.uploadingDetail', {
+                          loaded: (progress.loaded / 1024).toFixed(0),
+                          total: (file.size / 1024).toFixed(0),
+                        })
+                      : t('firmwareFlash.uploadedDetail')}
                   </StepDetail>
                 ) : null}
               </StepItem>
@@ -401,27 +442,38 @@ export function FlashFirmwareModal({ onClose }: { onClose: () => void }) {
               </ProgressTrack>
               <ProgressRow>
                 <span>
-                  {pct.toFixed(0)} % — {(progress.loaded / 1024).toFixed(1)} /{' '}
-                  {(progress.total / 1024).toFixed(1)} KB
+                  {t('firmwareFlash.progress', {
+                    pct: pct.toFixed(0),
+                    loaded: (progress.loaded / 1024).toFixed(1),
+                    total: (progress.total / 1024).toFixed(1),
+                  })}
                 </span>
                 <span>{formatSpeed(speed)}</span>
               </ProgressRow>
             </>
           ) : null}
 
-          {phase === 'done' ? (
-            <StatusLine $ok>
-              Firmware sent. The device reboots into the bootloader and flashes it — reconnect when
-              it is back.
-            </StatusLine>
-          ) : null}
+          {phase === 'done' ? <StatusLine $ok>{t('firmwareFlash.done')}</StatusLine> : null}
           {error ? <StatusLine $ok={false}>{error}</StatusLine> : null}
         </Body>
 
         <Actions>
-          <Button type="button" onClick={action.onClick} disabled={action.disabled}>
-            {action.label}
-          </Button>
+          {phase === 'file' ? (
+            <>
+              <Button type="button" onClick={pickFile}>
+                {t('firmwareFlash.fromFile')}
+              </Button>
+              {bundled ? (
+                <Button type="button" onClick={() => void selectBundled()}>
+                  {t('firmwareFlash.bundled', { version: formatFirmwareVersion(bundled) })}
+                </Button>
+              ) : null}
+            </>
+          ) : (
+            <Button type="button" onClick={primaryAction.onClick} disabled={primaryAction.disabled}>
+              {primaryAction.label}
+            </Button>
+          )}
         </Actions>
 
         <input
