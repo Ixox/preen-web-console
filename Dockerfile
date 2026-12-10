@@ -1,0 +1,22 @@
+# Stage 1: build the static Vite bundle
+FROM node:22-alpine AS builder
+
+WORKDIR /app
+
+# Install dependencies first so the layer is cached while only sources change
+COPY package.json package-lock.json ./
+RUN npm ci
+
+# Sources (see .dockerignore for what stays out)
+COPY . .
+
+RUN npm run build
+
+# ---------------------------------------------------
+# Stage 2: serve the bundle
+FROM nginx:1.27-alpine
+
+COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /app/dist /usr/share/nginx/html
+
+EXPOSE 80

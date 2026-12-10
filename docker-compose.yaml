@@ -1,0 +1,9 @@
+services:
+
+  web:
+    image: 192.168.2.204:8889/ixox/preen-web-console:XXX
+    restart: always
+    ports:
+      # Host nginx terminates TLS and proxies here. Tighten to
+      # "127.0.0.1:5173:80" if that nginx runs directly on the host.
+      - "5173:80"

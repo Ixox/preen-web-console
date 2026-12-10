@@ -4,8 +4,6 @@
  * Inspired by the official preenfm2Controller ReorderingComponent (JUCE/C++)
  * by Xavier Hosxe: https://github.com/Ixox/preenfm2Controller
  *
- * @see PATCH_MANAGEMENT.md for binary format, firmware compatibility, and architecture overview.
- *
  * A PreenFM .bnk file is a flat binary of 128 presets × 1024 bytes each.
  * The preset name is stored as a null-terminated ASCII string at offset 0
  * within each 1024-byte block.
@@ -163,12 +161,12 @@ const SlotName = styled.div`
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-family: 'Courier New', monospace;
+  font-family: var(--app-font-digit);
 `;
 
 const NameInput = styled.input`
   font-size: 11px;
-  font-family: 'Courier New', monospace;
+  font-family: var(--app-font-digit);
   width: 100%;
   background: ${({ theme }) => theme.colors.background};
   color: ${({ theme }) => theme.colors.text};

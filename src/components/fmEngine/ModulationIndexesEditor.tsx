@@ -7,6 +7,7 @@ import { useFMSynthContext } from './FMSynthContext';
 import { ALGO_DIAGRAMS } from '../../algo/algorithms.static';
 import KnobBase from '../knobs/KnobBase';
 import { useThemeStore } from '../../theme/themeStore';
+import { useUIStore } from '../../stores/uiStore';
 
 const EditorContainer = styled.div`
   display: flex;
@@ -15,28 +16,35 @@ const EditorContainer = styled.div`
   padding: 10px;
   background: ${props => props.theme.colors.panel};
   border-radius: 8px;
-  min-width: 250px;
-  max-width: 450px;
+  min-width: 400px;
   width: 100%;
   flex: 1;
   box-sizing: border-box;
 
   @media (max-width: 768px) {
+    min-width: 0;
     max-width: 100%;
     width: 100%;
   }
 `;
 
-const ModulationList = styled.div`
-  background: ${props => props.theme.colors.background};
+const ModulationList = styled.div<{ $twoColumns?: boolean }>`
+  display: grid;
+  grid-template-columns: ${props => props.$twoColumns ? 'repeat(2, minmax(0, 1fr))' : '1fr'};
+  gap: 6px 10px;
+  align-content: start;
+  background: ${props => props.theme.colors.panel};
   border-radius: 8px;
   padding: 10px;
+  width: 100%;
+  box-sizing: border-box;
   min-height: 220px;
   overflow-y: auto;
   overflow-x: hidden;
 `;
 
 const ModulationListTitle = styled.h4`
+  grid-column: 1 / -1;
   margin: 0 0 12px 0;
   color: ${props => props.theme.colors.textSecondary};
   font-size: 0.85rem;
@@ -45,26 +53,41 @@ const ModulationListTitle = styled.h4`
 
 const ModulationItem = styled.div`
   display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 1px;
-  padding: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 4px 8px;
   background: ${props => props.theme.colors.background};
+  border: 1px solid transparent;
   border-radius: 4px;
   width: 100%;
   max-width: 100%;
+  min-width: 0;
   box-sizing: border-box;
+  transition: border-color 0.15s;
+
+  &:hover {
+    border-color: ${props => props.theme.colors.highlight};
+  }
 `;
 
 const Label = styled.label`
-  flex: 1 1 auto;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  width: 100%;
   min-width: 0;
-  max-width: 50%;
   color: ${props => props.theme.colors.textSecondary};
-  font-size: 0.7rem;
-  line-height: 1;
-  font-weight: 600;
+  font-size: 0.8rem;
+  line-height: 1.2;
+  padding: 0 10px;
+  box-sizing: border-box;
+`;
+
+const LabelLine = styled.span`
+  display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -80,6 +103,7 @@ const KnobsContainer = styled.div`
 `;
 
 const EmptyMessage = styled.p`
+  grid-column: 1 / -1;
   color: ${props => props.theme.colors.textMuted};
   font-size: 0.85rem;
   margin: 0;
@@ -92,6 +116,8 @@ interface ModulationIndexesEditorProps {
 export const ModulationIndexesEditor: React.FC<ModulationIndexesEditorProps> = ({ algorithm }) => {
   const { t } = useTranslation();
   const { theme } = useThemeStore();
+  const contentWidth = useUIStore(s => s.contentWidth);
+  const twoColumns = contentWidth >= 1200;
   const currentPatch = useCurrentPatch();
   const { setHighlightedLink } = useFMSynthContext();
 
@@ -124,7 +150,7 @@ export const ModulationIndexesEditor: React.FC<ModulationIndexesEditorProps> = (
   if (!currentPatch || !currentPatch.operators) {
     return (
       <EditorContainer>
-        <ModulationList>
+        <ModulationList $twoColumns={twoColumns}>
           <ModulationListTitle>{t('modulation.imIndex')}</ModulationListTitle>
           <EmptyMessage>{t('common.noPatch')}</EmptyMessage>
         </ModulationList>
@@ -174,7 +200,7 @@ export const ModulationIndexesEditor: React.FC<ModulationIndexesEditorProps> = (
   if (modulationLinks.length === 0) {
     return (
       <EditorContainer>
-        <ModulationList>
+        <ModulationList $twoColumns={twoColumns}>
           <ModulationListTitle>{t('modulation.imIndex')}</ModulationListTitle>
           <EmptyMessage>{t('modulation.noLinks')}</EmptyMessage>
         </ModulationList>
@@ -184,30 +210,15 @@ export const ModulationIndexesEditor: React.FC<ModulationIndexesEditorProps> = (
 
   return (
     <EditorContainer>
-      <ModulationList>
+      <ModulationList $twoColumns={twoColumns}>
         <ModulationListTitle>{t('modulation.imIndex')}</ModulationListTitle>
         {modulationLinks.map((link) => {
         const isFeedback = link.sourceId === link.targetId;
 
-        let label: string;
-        let imMin = 0, imMax = 16, imStep = 0.01, imValue = 0;
-        if (isFeedback) {
-          label = `IM6: Op${link.sourceId} feedback `; // feedback always uses IM6 slot
-          imMax = 1;
-          imStep = 0.001;
-          imValue = typeof link.im === 'number' ? Math.max(0, Math.min(1, link.im)) : 0;
-        } else {
-          label = `IM${link.imIndex + 1}: Op${link.sourceId} → Op${link.targetId}`;
-          imValue = typeof link.im === 'number' ? Math.max(0, Math.min(16, link.im)) : 0;
-        }
-        let veloMin = 0, veloMax = 16, veloStep = 0.01, veloValue = 0;
-        if (isFeedback) {
-          veloMax = 1;
-          veloStep = 0.001;
-          veloValue = typeof link.modulationIndexVelo === 'number' ? Math.max(0, Math.min(1, link.modulationIndexVelo)) : 0;
-        } else {
-          veloValue = typeof link.modulationIndexVelo === 'number' ? Math.max(0, Math.min(16, link.modulationIndexVelo)) : 0;
-        }
+        const imMin = 0, imMax = 16, imStep = 0.01;
+        const imValue = typeof link.im === 'number' ? Math.max(0, Math.min(16, link.im)) : 0;
+        const veloMin = 0, veloMax = 16, veloStep = 0.01;
+        const veloValue = typeof link.modulationIndexVelo === 'number' ? Math.max(0, Math.min(16, link.modulationIndexVelo)) : 0;
 
         return (
           <ModulationItem 
@@ -215,7 +226,17 @@ export const ModulationIndexesEditor: React.FC<ModulationIndexesEditorProps> = (
             onMouseEnter={() => setHighlightedLink({ sourceId: link.sourceId, targetId: link.targetId })}
             onMouseLeave={() => setHighlightedLink(null)}
           >
-            <Label>{label}</Label>
+            <Label>
+              {isFeedback ? (
+                `Op${link.sourceId} Feedback`
+              ) : (
+                <>
+                  <LabelLine>{`IM${link.imIndex + 1}`}</LabelLine>
+                  <span>-</span>
+                  <LabelLine>{`Op${link.sourceId} → Op${link.targetId}`}</LabelLine>
+                </>
+              )}
+            </Label>
             <KnobsContainer>
               <KnobBase
                 size={50}
@@ -224,11 +245,12 @@ export const ModulationIndexesEditor: React.FC<ModulationIndexesEditorProps> = (
                 max={imMax}
                 step={imStep}
                 value={imValue}
+                defaultValue={1}
                 onChange={val => handleIMChange(link.sourceId, link.targetId, val)}
                 color={theme.colors.knobModulation}
                 backgroundColor={theme.colors.knobBackground}
                 strokeColor={theme.colors.knobStroke}
-                renderLabel={val => val.toFixed(isFeedback ? 3 : 2)}
+                renderLabel={val => val.toFixed(2)}
                 label="IM"
                 labelPosition="left"
               />
@@ -243,7 +265,7 @@ export const ModulationIndexesEditor: React.FC<ModulationIndexesEditorProps> = (
                 color={theme.colors.knobVelocity}
                 backgroundColor={theme.colors.knobBackground}
                 strokeColor={theme.colors.knobStroke}
-                renderLabel={val => val.toFixed(isFeedback ? 3 : 2)}
+                renderLabel={val => val.toFixed(2)}
                 label="Velo"
                 labelPosition="left"
               />

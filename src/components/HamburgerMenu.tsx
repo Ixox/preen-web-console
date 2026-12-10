@@ -4,7 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { ThemeToggle } from '../theme/ThemeToggle';
 import { LanguageToggle } from './LanguageToggle';
 import { useUIStore } from '../stores/uiStore';
-import { SplashScreen } from './SplashScreen';
+import { DIGIT_FONT_OPTIONS, FONT_FAMILY_OPTIONS } from '../theme/fonts';
+import { StyledSelect } from './StyledSelect';
+import { controlButton, CONTROL_HEIGHT, CONTROL_RADIUS } from '../theme/controls';
+
+import { FlashBootloaderModal } from './FlashBootloaderModal';
 
 const MenuContainer = styled.div`
   position: relative;
@@ -12,24 +16,10 @@ const MenuContainer = styled.div`
 `;
 
 const HamburgerButton = styled.button`
-  background: ${props => props.theme.colors.button};
-  border: 1px solid ${props => props.theme.colors.border};
-  border-radius: 6px;
-  padding: 8px 12px;
-  cursor: pointer;
-  color: ${props => props.theme.colors.text};
+  ${controlButton}
+  padding: 0 12px;
   font-size: 18px;
   line-height: 1;
-  transition: all 0.2s;
-
-  &:hover {
-    background: ${props => props.theme.colors.buttonHover};
-  }
-
-  &:active {
-    background: ${props => props.theme.colors.primary};
-    color: white;
-  }
 `;
 
 const DropdownMenu = styled.div<{ $isOpen: boolean }>`
@@ -40,8 +30,10 @@ const DropdownMenu = styled.div<{ $isOpen: boolean }>`
   background: ${props => props.theme.colors.panel};
   border: 1px solid ${props => props.theme.colors.border};
   border-radius: 8px;
+  overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  min-width: 200px;
+  min-width: 290px;
+  max-width: 360px;
   z-index: 1000;
   opacity: ${props => props.$isOpen ? 1 : 0};
   visibility: ${props => props.$isOpen ? 'visible' : 'hidden'};
@@ -50,12 +42,14 @@ const DropdownMenu = styled.div<{ $isOpen: boolean }>`
 `;
 
 const MenuItem = styled.div`
-  padding: 12px 16px;
+  padding: 10px 16px;
+  min-height: ${CONTROL_HEIGHT + 20}px;
   border-bottom: 1px solid ${props => props.theme.colors.border};
   display: flex;
   align-items: center;
   justify-content: space-between;
-  
+  gap: 18px;
+
   &:last-child {
     border-bottom: none;
   }
@@ -65,20 +59,24 @@ const MenuLabel = styled.span`
   color: ${props => props.theme.colors.textSecondary};
   font-size: 0.875rem;
   font-weight: 500;
+  white-space: nowrap;
 `;
 
 const AboutButton = styled.button`
-  background: none;
-  border: none;
-  color: ${props => props.theme.colors.text};
-  cursor: pointer;
-  padding: 0;
-  font-size: 0.875rem;
-  text-decoration: underline;
-  
-  &:hover {
-    color: ${props => props.theme.colors.primary};
-  }
+  ${controlButton}
+  min-width: 88px;
+`;
+
+const MenuFooter = styled.div`
+  display: flex;
+  padding: 12px 16px 16px;
+  border-top: 1px solid ${props => props.theme.colors.border};
+`;
+
+const MenuAction = styled.button`
+  ${controlButton}
+  width: 100%;
+  font-weight: 600;
 `;
 
 const AboutModal = styled.div<{ $isOpen: boolean }>`
@@ -142,6 +140,33 @@ const CloseButton = styled.button`
   }
 `;
 
+const SegmentedToggle = styled.div`
+  display: inline-flex;
+  height: ${CONTROL_HEIGHT}px;
+  border: 1px solid ${props => props.theme.colors.controlBorder};
+  border-radius: ${CONTROL_RADIUS}px;
+  overflow: hidden;
+  flex-shrink: 0;
+`;
+
+const SegmentButton = styled.button<{ $active: boolean }>`
+  border: none;
+  padding: 0 12px;
+  min-width: 74px;
+  height: 100%;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: ${p => p.$active ? 600 : 400};
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+  background: ${p => p.$active ? p.theme.colors.primary : p.theme.colors.button};
+  color: ${p => p.$active ? 'white' : p.theme.colors.text};
+
+  &:hover {
+    background: ${p => p.$active ? p.theme.colors.primaryHover : p.theme.colors.buttonHover};
+  }
+`;
+
 const ToggleSwitch = styled.button<{ $on: boolean }>`
   width: 40px;
   height: 22px;
@@ -169,10 +194,13 @@ const ToggleSwitch = styled.button<{ $on: boolean }>`
 export const HamburgerMenu: React.FC = () => {
   const { t } = useTranslation();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [isAboutOpen, setIsAboutOpen] = useState(true);
-  const [isSplashOpen, setIsSplashOpen] = useState(false);
+  const [isAboutOpen, setIsAboutOpen] = useState(false);
+  const [isBootloaderOpen, setIsBootloaderOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-  const { starfieldEnabled, toggleStarfield } = useUIStore();
+  const {
+    starfieldEnabled, toggleStarfield, knobDragMode, setKnobDragMode,
+    fontFamily, setFontFamily, digitFontFamily, setDigitFontFamily,
+  } = useUIStore();
 
   // Fermer le menu si on clique à l'extérieur
   useEffect(() => {
@@ -195,8 +223,8 @@ export const HamburgerMenu: React.FC = () => {
     setIsAboutOpen(false);
   };
 
-  const handleSplashClick = () => {
-    setIsSplashOpen(true);
+  const handleBootloaderClick = () => {
+    setIsBootloaderOpen(true);
     setIsMenuOpen(false);
   };
 
@@ -222,6 +250,62 @@ export const HamburgerMenu: React.FC = () => {
           </MenuItem>
 
           <MenuItem>
+            <MenuLabel>{t('menu.knobDrag', 'Knob drag')}</MenuLabel>
+            <SegmentedToggle
+              role="group"
+              aria-label={t('menu.knobDrag', 'Knob drag')}
+              title={`${t('menu.knobDrag', 'Knob drag')}: ${knobDragMode === 'circular'
+                ? t('menu.knobDragCircular', 'Circular')
+                : t('menu.knobDragVertical', 'Vertical')}`}
+            >
+              <SegmentButton
+                type="button"
+                $active={knobDragMode === 'circular'}
+                aria-pressed={knobDragMode === 'circular'}
+                onClick={() => setKnobDragMode('circular')}
+              >
+                {t('menu.knobDragCircular', 'Circular')}
+              </SegmentButton>
+              <SegmentButton
+                type="button"
+                $active={knobDragMode === 'vertical'}
+                aria-pressed={knobDragMode === 'vertical'}
+                onClick={() => setKnobDragMode('vertical')}
+              >
+                {t('menu.knobDragVertical', 'Vertical')}
+              </SegmentButton>
+            </SegmentedToggle>
+          </MenuItem>
+
+          <MenuItem>
+            <MenuLabel>{t('menu.globalFont', 'Global font')}</MenuLabel>
+            <StyledSelect
+              $minWidth="150px"
+              aria-label={t('menu.globalFont', 'Global font')}
+              value={fontFamily}
+              onChange={e => setFontFamily(e.target.value)}
+            >
+              {FONT_FAMILY_OPTIONS.map(option => (
+                <option key={option.id} value={option.id}>{t(option.labelKey)}</option>
+              ))}
+            </StyledSelect>
+          </MenuItem>
+
+          <MenuItem>
+            <MenuLabel>{t('menu.digitFont', 'Digit font')}</MenuLabel>
+            <StyledSelect
+              $minWidth="150px"
+              aria-label={t('menu.digitFont', 'Digit font')}
+              value={digitFontFamily}
+              onChange={e => setDigitFontFamily(e.target.value)}
+            >
+              {DIGIT_FONT_OPTIONS.map(option => (
+                <option key={option.id} value={option.id}>{t(option.labelKey)}</option>
+              ))}
+            </StyledSelect>
+          </MenuItem>
+
+          <MenuItem>
             <MenuLabel>{t('menu.starfield', 'Fond étoilé')}</MenuLabel>
             <ToggleSwitch $on={starfieldEnabled} onClick={toggleStarfield} aria-label="Toggle starfield" />
           </MenuItem>
@@ -233,16 +317,17 @@ export const HamburgerMenu: React.FC = () => {
             </AboutButton>
           </MenuItem>
 
-          <MenuItem>
-            <MenuLabel>{t('menu.splash')}</MenuLabel>
-            <AboutButton onClick={handleSplashClick}>
-              {t('menu.splashOpen')}
-            </AboutButton>
-          </MenuItem>
+          <MenuFooter>
+            <MenuAction onClick={handleBootloaderClick}>
+              {t('menu.flashBootloader', 'Flash bootloader')}
+            </MenuAction>
+          </MenuFooter>
         </DropdownMenu>
       </MenuContainer>
 
-      {isSplashOpen && <SplashScreen onClose={() => setIsSplashOpen(false)} noAutoClose />}
+      {isBootloaderOpen && (
+        <FlashBootloaderModal onClose={() => setIsBootloaderOpen(false)} />
+      )}
 
       <AboutModal $isOpen={isAboutOpen} onClick={handleCloseAbout}>
         <AboutContent onClick={e => e.stopPropagation()}>
@@ -251,15 +336,25 @@ export const HamburgerMenu: React.FC = () => {
             {t('about.description1')}
           </AboutText>
           <AboutText>
-            {t('about.description2')}
+            {t('about.creditsOriginal')}{' '}
+            <AboutLink href="https://github.com/pvig/preen-web-ui" target="_blank" rel="noopener noreferrer">
+              {t('about.originalAuthor')}
+            </AboutLink>
+          </AboutText>
+          <AboutText>
+            {t('about.creditsChimera')}{' '}
+            <AboutLink href="https://github.com/joegiralt/chimera" target="_blank" rel="noopener noreferrer">
+              {t('about.chimeraAuthor')}
+            </AboutLink>
+          </AboutText>
+          <AboutText>
+            {t('about.creditsConsole')}{' '}
+            <AboutLink href="https://github.com/Ixox/preen-web-console" target="_blank" rel="noopener noreferrer">
+              {t('about.consoleAuthor')}
+            </AboutLink>
           </AboutText>
           <AboutText>
             {t('about.version', { version: __APP_VERSION__ })}
-          </AboutText>
-          <AboutText>
-            <AboutLink href="https://github.com/pvig/preen-web-ui" target="_blank" rel="noopener noreferrer">
-              {t('about.projectLink')}
-            </AboutLink>
           </AboutText>
           <CloseButton onClick={handleCloseAbout}>
             {t('about.close')}

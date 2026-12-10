@@ -15,21 +15,10 @@ import { useThemeStore } from '../../theme/themeStore';
 import { StyledSelect } from '../StyledSelect';
 import { ControlGroup, ControlLabel, SyncBpmControls } from './SyncBpmControls';
 import { StepGridEditor, type StepModeVisualStyle } from './StepGridEditor';
-import {
-  sendArpeggiatorClock,
-  sendArpeggiatorBpm,
-  sendArpeggiatorDirection,
-  sendArpeggiatorOctave,
-  sendArpeggiatorPattern,
-  sendArpeggiatorDivision,
-  sendArpeggiatorDuration,
-  sendArpeggiatorLatch,
-  sendArpeggiatorEuclideanSeed,
-  sendArpeggiatorUserPatternLength,
-  sendArpeggiatorUserStepState,
-  sendArpeggiatorUserStepAction,
-} from '../../midi/midiService';
-import { arpStepValueToState } from '../../midi/preenFmConstants';
+import { getSynthClient } from '../../synth/createSynthClient';
+import { arpStepValueToState, computeArpStepUpdates } from '../../params';
+import { CAPABILITY_BITS } from '../../params';
+import { useSupportsFeature } from '../../synth/useSynthCapabilities';
 
 const ArpContainer = styled.div`
   background: ${props => props.theme.colors.panel};
@@ -145,15 +134,21 @@ export const ArpeggiatorEditor: React.FC = () => {
   const { t } = useTranslation();
   const arp = useArpeggiator();
   const { theme } = useThemeStore();
+  const supportsExtendedArp = useSupportsFeature(CAPABILITY_BITS.EXTENDED_ARP);
 
   const clockSources = ARP_CLOCKS;
   const directions = ARP_DIRECTIONS;
-  const patterns = ARP_PATTERNS;
+  const patterns = supportsExtendedArp
+    ? ARP_PATTERNS
+    : ARP_PATTERNS.filter((pattern) => !pattern.startsWith('Usr'));
   const divisions = ARP_DIVISIONS;
   const durations = ARP_DURATIONS;
   const latchModes = ARP_LATCH;
 
-  const isUserPattern = arp.pattern.startsWith('Usr');
+  const isUserPattern = supportsExtendedArp && arp.pattern.startsWith('Usr');
+  const selectedPattern = isUserPattern || patterns.includes(arp.pattern as ArpPattern)
+    ? arp.pattern
+    : patterns[0];
   const euclideanSeed = arp.euclideanSeed ?? 0;
   const factoryIndex = ARP_PATTERNS.indexOf(arp.pattern);
   const patternData = isUserPattern
@@ -171,13 +166,9 @@ export const ArpeggiatorEditor: React.FC = () => {
         [key]: { ...patternData, steps },
       },
     });
-    for (let s = 0; s < 16; s++) {
-      const mode = patternData.modes[s] ?? 'Norm';
-      const prevState = arpStepValueToState(patternData.steps[s] ?? 0, mode);
-      const nextState = arpStepValueToState(steps[s] ?? 0, mode);
-      if (prevState !== nextState) {
-        sendArpeggiatorUserStepState(userPatternIndex, s, nextState);
-      }
+    const updates = computeArpStepUpdates(patternData.steps, steps, patternData.modes);
+    for (const { step, state } of updates) {
+      getSynthClient().setArpeggiatorUserStepState(userPatternIndex, step, state);
     }
   };
 
@@ -187,21 +178,27 @@ export const ArpeggiatorEditor: React.FC = () => {
     const prevMode = patternData.modes[stepIndex] ?? 'Norm';
     const modes = [...patternData.modes];
     modes[stepIndex] = mode;
+    const steps = [...patternData.steps];
 
     if (mode === 'Off') {
-      sendArpeggiatorUserStepState(userPatternIndex, stepIndex, 0);
+      getSynthClient().setArpeggiatorUserStepState(userPatternIndex, stepIndex, 0);
     } else {
       if (prevMode === 'Off') {
-        const state = arpStepValueToState(patternData.steps[stepIndex] ?? 75, mode);
-        sendArpeggiatorUserStepState(userPatternIndex, stepIndex, state);
+        // Turning a step on: a zero/off bar must become an "On" step, so use
+        // the default On value when the stored value is still 0.
+        const stored = steps[stepIndex] ?? 0;
+        const baseValue = stored > 0 ? stored : 75;
+        steps[stepIndex] = baseValue;
+        const state = arpStepValueToState(baseValue, mode);
+        getSynthClient().setArpeggiatorUserStepState(userPatternIndex, stepIndex, state);
       }
-      sendArpeggiatorUserStepAction(userPatternIndex, stepIndex, mode);
+      getSynthClient().setArpeggiatorUserStepAction(userPatternIndex, stepIndex, mode);
     }
 
     updateArpeggiator({
       userPatterns: {
         ...arp.userPatterns,
-        [key]: { ...patternData, modes },
+        [key]: { ...patternData, modes, steps },
       },
     });
   };
@@ -216,7 +213,7 @@ export const ArpeggiatorEditor: React.FC = () => {
         [key]: { ...patternData, length: clamped },
       },
     });
-    sendArpeggiatorUserPatternLength(userPatternIndex, clamped);
+    getSynthClient().setArpeggiatorUserPatternLength(userPatternIndex, clamped);
   };
 
   return (
@@ -234,14 +231,14 @@ export const ArpeggiatorEditor: React.FC = () => {
           onSyncChange={(e) => {
             const clockSource = e.target.value as ArpClock;
             updateArpeggiator({ clockSource });
-            sendArpeggiatorClock(clockSource);
+            getSynthClient().setArpeggiatorClock(clockSource);
           }}
           selectWidth="120px"
           showBpm={arp.clockSource === 'Int'}
           bpm={arp.clock}
           onBpmChange={(clock) => {
             updateArpeggiator({ clock });
-            sendArpeggiatorBpm(clock);
+            getSynthClient().setArpeggiatorBpm(clock);
           }}
           bpmColor={theme.colors.knobArp}
           bpmKnobSize={60}
@@ -256,7 +253,7 @@ export const ArpeggiatorEditor: React.FC = () => {
             onChange={(e) => {
               const direction = e.target.value as ArpDirection;
               updateArpeggiator({ direction });
-              sendArpeggiatorDirection(direction);
+              getSynthClient().setArpeggiatorDirection(direction);
             }}
           >
             {directions.map((dir) => (
@@ -276,9 +273,10 @@ export const ArpeggiatorEditor: React.FC = () => {
             max={3}
             step={1}
             value={arp.octave}
+            defaultValue={1}
             onChange={(octave) => {
               updateArpeggiator({ octave });
-              sendArpeggiatorOctave(octave);
+              getSynthClient().setArpeggiatorOctave(octave);
             }}
             color={theme.colors.knobVolume}
             backgroundColor={theme.colors.knobBackground}
@@ -293,11 +291,11 @@ export const ArpeggiatorEditor: React.FC = () => {
           <ControlLabel>{t('modulation.pattern')}</ControlLabel>
           <StyledSelect 
             $width="120px"
-            value={arp.pattern}
+            value={selectedPattern}
             onChange={(e) => {
               const pattern = e.target.value as ArpPattern;
               updateArpeggiator({ pattern });
-              sendArpeggiatorPattern(pattern);
+              getSynthClient().setArpeggiatorPattern(pattern);
             }}
           >
             {patterns.map((pattern) => (
@@ -317,7 +315,7 @@ export const ArpeggiatorEditor: React.FC = () => {
             onChange={(e) => {
               const division = e.target.value as ArpDivision;
               updateArpeggiator({ division });
-              sendArpeggiatorDivision(division);
+              getSynthClient().setArpeggiatorDivision(division);
             }}
           >
             {divisions.map((div) => (
@@ -337,7 +335,7 @@ export const ArpeggiatorEditor: React.FC = () => {
             onChange={(e) => {
               const duration = e.target.value as ArpDuration;
               updateArpeggiator({ duration });
-              sendArpeggiatorDuration(duration);
+              getSynthClient().setArpeggiatorDuration(duration);
             }}
           >
             {durations.map((dur) => (
@@ -357,7 +355,7 @@ export const ArpeggiatorEditor: React.FC = () => {
             onChange={(e) => {
               const latch = e.target.value as ArpLatch;
               updateArpeggiator({ latch });
-              sendArpeggiatorLatch(latch);
+              getSynthClient().setArpeggiatorLatch(latch);
             }}
           >
             {latchModes.map((latch) => (
@@ -369,7 +367,7 @@ export const ArpeggiatorEditor: React.FC = () => {
         </ControlGroup>
 
         {/* Euclidean Seed (0..15) for factory patterns 1..22, or Loop Length (1..16) for Usr1..Usr4 */}
-        {!isUserPattern ? (
+        {supportsExtendedArp && (!isUserPattern ? (
           <ControlGroup>
             <KnobBase
               size={60}
@@ -378,10 +376,11 @@ export const ArpeggiatorEditor: React.FC = () => {
               max={15}
               step={1}
               value={euclideanSeed}
+              defaultValue={0}
               onChange={(seed) => {
                 const rounded = Math.round(seed);
                 updateArpeggiator({ euclideanSeed: rounded });
-                sendArpeggiatorEuclideanSeed(rounded);
+                getSynthClient().setArpeggiatorEuclideanSeed(rounded);
               }}
               color={theme.colors.accent}
               backgroundColor={theme.colors.knobBackground}
@@ -399,6 +398,7 @@ export const ArpeggiatorEditor: React.FC = () => {
               max={16}
               step={1}
               value={patternData.length ?? 16}
+              defaultValue={16}
               onChange={handleUserLengthChange}
               color={theme.colors.accent}
               backgroundColor={theme.colors.knobBackground}
@@ -407,9 +407,10 @@ export const ArpeggiatorEditor: React.FC = () => {
               label={t('modulation.loopLength')}
             />
           </ControlGroup>
-        )}
+        ))}
       </ArpControls>
 
+      {supportsExtendedArp && (
       <PatternSection>
         <PatternHeader>
           <ControlLabel>
@@ -436,6 +437,7 @@ export const ArpeggiatorEditor: React.FC = () => {
           onModeChange={handleUserModeChange}
         />
       </PatternSection>
+      )}
     </ArpContainer>
   );
 };

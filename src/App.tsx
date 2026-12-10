@@ -5,22 +5,31 @@ import { PatchEditor } from './screens/PatchEditor';
 import { ModulationsEditor } from './screens/modulationsEditor';
 import { ArpFilterEditor } from './screens/ArpFilterEditor';
 import { EffectsEditor } from './screens/EffectsEditor';
+import { RomplerEditor } from './screens/RomplerEditor';
+import { ManageSamples } from './screens/ManageSamples';
+import { SdCardScreen } from './screens/SdCardScreen';
 import { PreenTools } from './screens/PreenTools';
 
-import { MidiMenu } from './components/MidiMenu';
-import { MidiCCTester } from './components/MidiCCTester';
+import { MidiMenu } from './midi/ui/MidiMenu';
+import { MidiCCTester } from './midi/ui/MidiCCTester';
 import { HamburgerMenu } from './components/HamburgerMenu';
 import { StarfieldCanvas } from './components/StarfieldCanvas';
 import { useThemeStore } from './theme/themeStore';
 import { GlobalStyles } from './theme/GlobalStyles';
 import { useMidiActions } from './midi/useMidiActions';
 import { useLiveMidiListener } from './midi/liveMidiListener';
+import { useCapabilityQuery } from './synth/useSynthCapabilities';
 import { useUIStore } from './stores/uiStore';
+import { useSynthStore } from './stores/synthStore';
 import { useSpectrogramBridge } from './stores/spectrogramBridge';
-import { useAuthStore } from './stores/authStore';
-import { CommunityScreen } from './screens/CommunityScreen';
-
-type AppScreen = 'patch' | 'modulations' | 'arp' | 'effects' | 'tools' | 'community';
+import { Preenfm3Console } from './screens/console';
+import { UserCurves } from './screens/UserCurves';
+import { USE_MIDI_DEVICE, USE_CONSOLE_DEVICE } from './config';
+import { useSerialConnection } from './serial/useSerialConnection';
+import { useSerialPatchSync } from './serial/useSerialPatchSync';
+import { useConsolePresets } from './serial/useConsolePresets';
+import { useVisibleTabs } from './navigation/useVisibleTabs';
+import { TAB_META, type AppScreen } from './navigation/tabs';
 
 const AppContainer = styled.div<{ $starfield: boolean }>`
   background-color: ${props =>
@@ -112,6 +121,8 @@ const NavWrapper = styled.div`
   z-index: 100;
   background-color: ${props => props.theme.colors.background};
   border-bottom: 1px solid ${props => props.theme.colors.border};
+  box-shadow: 0 6px 16px -6px ${props =>
+    props.theme.name === 'dark' ? 'rgba(0, 0, 0, 0.55)' : 'rgba(0, 0, 0, 0.18)'};
 `;
 
 const AudioToggleButton = styled.button<{ $active: boolean }>`
@@ -127,7 +138,7 @@ const AudioToggleButton = styled.button<{ $active: boolean }>`
   border-radius: 6px;
   font-size: 0.75rem;
   font-weight: 700;
-  font-family: monospace;
+  font-family: var(--app-font-digit);
   letter-spacing: 0.04em;
   cursor: pointer;
   transition: all 0.2s;
@@ -151,7 +162,7 @@ const AudioStatusDot = styled.span<{ $active: boolean }>`
   transition: background 0.3s, box-shadow 0.3s;
 `;
 
-const Nav = styled.nav`
+const Nav = styled.nav<{ $maxWidth: number }>`
   background-color: transparent;
   display: flex;
   flex-wrap: wrap;
@@ -160,7 +171,7 @@ const Nav = styled.nav`
   gap: 0.5rem;
   margin: 0 auto;
   padding: 0.5rem 0.1rem 0 0.1rem;
-  max-width: 900px;
+  max-width: ${props => props.$maxWidth}px;
   
   .nav-tabs {
     display: flex;
@@ -173,7 +184,7 @@ const Nav = styled.nav`
     align-items: flex-end;
   }
   
-  button {
+  .nav-tabs button {
     background-color: ${props => props.theme.colors.button};
     color: ${props => props.theme.colors.text};
     border: 1px solid ${props => props.theme.colors.border};
@@ -206,9 +217,9 @@ const Nav = styled.nav`
     }
   }
   
-  /* Ajustement spécifique pour tous les boutons sur Firefox */
+  /* Ajustement spécifique pour les onglets sur Firefox */
   @-moz-document url-prefix() {
-    button {
+    .nav-tabs button {
       padding: 8px 16px !important;
       font-size: 0.9rem !important;
       line-height: 1.3 !important;
@@ -216,25 +227,76 @@ const Nav = styled.nav`
   }
 `;
 
-const Main = styled.main`
+const ConsoleInfo = styled.div`
+  flex: 1 1 auto;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 16px;
+  padding: 0 8px 6px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+
+  .console-info-num {
+    font-size: 1.4rem;
+    font-weight: 700;
+    line-height: 1;
+    color: ${props => props.theme.colors.primary};
+  }
+
+  .console-info-name {
+    font-size: 1.15rem;
+    color: ${props => props.theme.colors.text};
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .console-info-engine {
+    font-size: 0.8rem;
+    color: ${props => props.theme.colors.textMuted};
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+`;
+
+const Main = styled.main<{ $maxWidth: number }>`
   padding: 8px 0 0 0;
   margin: 0 auto;
+  width: 100%;
+  max-width: ${props => props.$maxWidth}px;
 `;
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<AppScreen>('patch');
+  const [currentScreen, setCurrentScreen] = useState<AppScreen>('preenfm3');
   const [showCCTester, setShowCCTester] = useState(false);
   const { t } = useTranslation();
   const { theme } = useThemeStore();
-  const { sendPatch, receivePatch, isReceiving, isSending, midi } = useMidiActions();
-  useLiveMidiListener(midi.selectedInput, midi.channel);
+  const { sendPatch, receivePatch, isReceiving, isSending, midi } = useMidiActions(USE_MIDI_DEVICE);
+  useLiveMidiListener(midi.selectedInput, midi.channel, USE_MIDI_DEVICE);
+  useCapabilityQuery(midi.selectedOutput, midi.channel, USE_MIDI_DEVICE);
+  useSerialPatchSync();
   const { isListening: audioListening, requestedListening, setRequestedListening } = useSpectrogramBridge();
-  const { restoreSession } = useAuthStore();
+  const selectedTimbre = useSynthStore((s) => s.selectedTimbre);
+  const presets = useConsolePresets();
+  const currentPreset = presets.find((p) => Number(p.num) === selectedTimbre);
+  const visibleTabs = useVisibleTabs();
+  const visibleTabIds = visibleTabs.map((tab) => tab.id);
 
-  // Restore JWT session on mount
   useEffect(() => {
-    restoreSession();
-  }, [restoreSession]);
+    if (!visibleTabs.some((tab) => tab.id === currentScreen)) {
+      setCurrentScreen('preenfm3');
+    }
+  }, [visibleTabs, currentScreen]);
+
+  // Losing the console connection drops every engine tab, so fall back to the
+  // Preenfm3 console tab explicitly.
+  const serialConnected = useSerialConnection();
+  useEffect(() => {
+    if (USE_CONSOLE_DEVICE && !serialConnected) {
+      setCurrentScreen('preenfm3');
+    }
+  }, [serialConnected]);
 
   // Keyboard shortcut: Ctrl+T to toggle CC Tester
   useEffect(() => {
@@ -249,17 +311,15 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyPress);
   }, []);
 
-  const { starfieldEnabled } = useUIStore();
-  const TAB_ORDER: AppScreen[] = ['patch', 'modulations', 'arp', 'tools'];
-  const PLUNGE_SCREENS: AppScreen[] = ['patch', 'modulations', 'arp'];
-  const movementMode = PLUNGE_SCREENS.includes(currentScreen) ? 'plunge' : 'rotation';
+  const { starfieldEnabled, contentWidth } = useUIStore();
+  const movementMode = TAB_META[currentScreen]?.plunge ? 'plunge' : 'rotation';
 
   return (
     <ThemeProvider theme={theme}>
       <GlobalStyles />
       {theme.name === 'dark' && starfieldEnabled && (
         <StarfieldCanvas
-          tabIndex={TAB_ORDER.indexOf(currentScreen)}
+          tabIndex={visibleTabIds.indexOf(currentScreen)}
           bgColor={theme.colors.background}
           movement={movementMode}
         />
@@ -267,73 +327,85 @@ export default function App() {
       <AppContainer $starfield={theme.name === 'dark' && starfieldEnabled}>
         
         <NavWrapper>
-        <Nav>
+        <Nav $maxWidth={contentWidth}>
           <div className="nav-tabs">
-            <button onClick={() => setCurrentScreen('patch')} className={currentScreen === 'patch' ? 'active' : ''}>
-              {t('nav.patch')}
-            </button>
-            <button onClick={() => setCurrentScreen('modulations')} className={currentScreen === 'modulations' ? 'active' : ''}>
-              {t('nav.modulations')}
-            </button>
-            <button onClick={() => setCurrentScreen('arp')} className={currentScreen === 'arp' ? 'active' : ''}>
-              {t('nav.arp')}
-            </button>
-            <button onClick={() => setCurrentScreen('tools')} className={currentScreen === 'tools' ? 'active' : ''}>
-              {t('nav.tools')}
-            </button>
-            <button onClick={() => setCurrentScreen('community')} className={currentScreen === 'community' ? 'active' : ''}>
-              {t('nav.community')}
-            </button>
+            {visibleTabs.map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setCurrentScreen(tab.id)}
+                className={currentScreen === tab.id ? 'active' : ''}
+              >
+                {t(tab.labelKey)}
+              </button>
+            ))}
           </div>
-          
+
+          {USE_CONSOLE_DEVICE && (
+            <ConsoleInfo>
+              <span className="console-info-num">{selectedTimbre}</span>
+              <span className="console-info-name">{currentPreset?.name || '—'}</span>
+              <span className="console-info-engine">{currentPreset?.field || '—'}</span>
+            </ConsoleInfo>
+          )}
+
           <div className="nav-right">
-            <TestButton onClick={() => setShowCCTester(prev => !prev)}>
-              🧪 Test CC
-            </TestButton>
-            <AudioToggleButton
-              $active={audioListening}
-              onClick={() => setRequestedListening(!requestedListening)}
-              title={audioListening ? 'Stop audio input' : 'Start audio input'}
-            >
-              <AudioStatusDot $active={audioListening} />
-              IN
-            </AudioToggleButton>
-            <MidiMenu />
-            <MidiQuickButtons>
-              <QuickMidiButton 
-                onClick={() => sendPatch()}
-                disabled={!midi.selectedOutput || isSending}
-                $isSending={isSending}
-                title={isSending ? "Envoi en cours…" : "Push vers PreenFM3"}
+            {USE_MIDI_DEVICE && (
+              <TestButton onClick={() => setShowCCTester(prev => !prev)}>
+                🧪 Test CC
+              </TestButton>
+            )}
+            {!USE_CONSOLE_DEVICE && (
+              <AudioToggleButton
+                $active={audioListening}
+                onClick={() => setRequestedListening(!requestedListening)}
+                title={audioListening ? 'Stop audio input' : 'Start audio input'}
               >
-                ▲
-              </QuickMidiButton>
-              <QuickMidiButton 
-                onClick={receivePatch}
-                disabled={!midi.selectedInput || isReceiving}
-                $isReceiving={isReceiving}
-                title={isReceiving ? "Réception en cours..." : "Pull depuis PreenFM3"}
-              >
-                ▼
-              </QuickMidiButton>
-            </MidiQuickButtons>
+                <AudioStatusDot $active={audioListening} />
+                IN
+              </AudioToggleButton>
+            )}
+            {USE_MIDI_DEVICE && (
+              <>
+                <MidiMenu />
+                <MidiQuickButtons>
+                  <QuickMidiButton
+                    onClick={() => sendPatch()}
+                    disabled={!midi.selectedOutput || isSending}
+                    $isSending={isSending}
+                    title={isSending ? t('midi.sending') : t('midi.pushTooltip')}
+                  >
+                    ▲
+                  </QuickMidiButton>
+                  <QuickMidiButton
+                    onClick={receivePatch}
+                    disabled={!midi.selectedInput || isReceiving}
+                    $isReceiving={isReceiving}
+                    title={isReceiving ? t('midi.receiving') : t('midi.pullTooltip')}
+                  >
+                    ▼
+                  </QuickMidiButton>
+                </MidiQuickButtons>
+              </>
+            )}
             <HamburgerMenu />
           </div>
         </Nav>
         </NavWrapper>
 
-        <Main>
+        <Main $maxWidth={contentWidth}>
+          {currentScreen === 'preenfm3' && <Preenfm3Console />}
+          {currentScreen === 'banks' && <SdCardScreen />}
+          {currentScreen === 'user' && <UserCurves />}
           {currentScreen === 'patch' && <PatchEditor />}
           {currentScreen === 'modulations' && <ModulationsEditor />}
           {currentScreen === 'arp' && <ArpFilterEditor />}
+          {currentScreen === 'rompler' && <RomplerEditor />}
+          {currentScreen === 'samples' && <ManageSamples />}
           {currentScreen === 'effects' && <EffectsEditor />}
           {/* Always mounted — preserves state across tab switches */}
           <div style={currentScreen !== 'tools' ? { display: 'none' } : undefined}>
             <PreenTools />
           </div>
-          {currentScreen === 'community' && (
-            <CommunityScreen onNavigateToPatch={() => setCurrentScreen('patch')} />
-          )}
         </Main>
         
         {showCCTester && <MidiCCTester onClose={() => setShowCCTester(false)} />}

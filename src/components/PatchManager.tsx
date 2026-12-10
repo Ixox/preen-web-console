@@ -1,11 +1,10 @@
 // src/components/PatchManager.tsx
-// @see PATCH_MANAGEMENT.md for binary format, firmware compatibility, and architecture overview.
 import { useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import styled from 'styled-components';
 import { useCurrentPatch, usePatchStore } from '../stores/patchStore';
 import ReorderingComponent from './ReorderingComponent';
-import { downloadPatchFile, loadPatchFile } from '../midi/patchSerializer';
+import { downloadPatchFile, loadPatchFile } from '../preenfm/flashPatch';
 
 interface BankState {
   data: ArrayBuffer;

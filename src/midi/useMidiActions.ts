@@ -1,14 +1,17 @@
 import { useRef, useState } from 'react';
 import { usePreenFM3Midi } from './usePreenFM3Midi';
 import { useCurrentPatch, usePatchStore } from '../stores/patchStore';
-import { requestPatchDump, sendNRPN, clearNRPNQueue, drainNRPNQueue } from './midiService';
-import { PreenFM3Parser } from './preenFM3Parser';
-import { formatTimbreMfxNrpnDetail } from './preenFmConstants';
+import { requestPatchDump, sendNRPN, clearNRPNQueue, drainNRPNQueue } from './transport/webMidi';
+import { PreenFM3Parser } from './nrpn/patchDecode';
+import { CAPABILITY_NRPNS, formatTimbreMfxNrpnDetail, type NRPNMessage } from '../params/preenFmConstants';
+import { capabilityNrpnExclude } from './nrpn/capabilities';
+import { sanitizeUnsupportedDestinations } from '../synth/capabilities';
 import { patchToNRPNMessages, type PatchToNRPNOptions } from './patchSerializer';
 import { useSynthStore } from '../stores/synthStore';
+import { USE_MIDI_DEVICE } from '../config';
 
-export const useMidiActions = () => {
-  const midi = usePreenFM3Midi();
+export const useMidiActions = (enabled = USE_MIDI_DEVICE) => {
+  const midi = usePreenFM3Midi(enabled);
   const currentPatch = useCurrentPatch();
   const { loadPatch } = usePatchStore();
   const parserRef = useRef<PreenFM3Parser>(new PreenFM3Parser());
@@ -44,7 +47,14 @@ export const useMidiActions = () => {
     usePatchStore.getState().setPushing(true);
     console.log('⏸️ MIDI suspended: starting patch push');
 
-    const nrpnMessages = patchToNRPNMessages(currentPatch, options);
+    // Suspend MIDI sending while pushing; unsupported features are filtered out
+    const capabilities = useSynthStore.getState().capabilities;
+    const patch = sanitizeUnsupportedDestinations(currentPatch, capabilities);
+    const pushOptions: PatchToNRPNOptions = {
+      ...options,
+      exclude: new Set([...(options?.exclude ?? []), ...capabilityNrpnExclude(capabilities)]),
+    };
+    const nrpnMessages = patchToNRPNMessages(patch, pushOptions);
     console.log(`📤 ${nrpnMessages.length} messages NRPN à envoyer (via queue, ~${nrpnMessages.length * 10}ms)`);
 
     // Queue all messages — the NRPN queue handles pacing (10 ms gap)
@@ -162,6 +172,7 @@ export const useMidiActions = () => {
 
         // Synchroniser la version firmware dans le synthStore
         useSynthStore.getState().setPfm3Version(parserRef.current.getpfm3Version());
+        useSynthStore.getState().setCapabilities(parserRef.current.getCapabilities());
         
         // Suspendre l'envoi MIDI pendant le chargement du patch
         usePatchStore.getState().setPulling(true);
@@ -186,10 +197,15 @@ export const useMidiActions = () => {
       
       setIsReceiving(false);
       isReceivingRef.current = false;
+
+      sendNRPN(
+        { paramMSB: 127, paramLSB: CAPABILITY_NRPNS.FEATURES, valueMSB: 0, valueLSB: 0 },
+        midi.channel,
+      );
     };
     
     // Créer le listener NRPN
-    const nrpnListener = (nrpn: any, _channel: number) => {
+    const nrpnListener = (nrpn: NRPNMessage) => {
       if (!isReceivingRef.current) return;
       
       // Mettre à jour le timestamp de dernière réception

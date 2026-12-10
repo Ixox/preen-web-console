@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import styled from 'styled-components';
+import { useTranslation } from 'react-i18next';
 import OperatorPanel from '../components/fmEngine/OperatorPanel';
 import { FMSynthProvider } from '../components/fmEngine/FMSynthContext';
 import { FMAlgorithmSelector } from '../components/fmEngine/FMAlgorithmSelector';
@@ -7,7 +9,6 @@ import { useCurrentPatch, updateGlobal } from '../stores/patchStore';
 import ModulationIndexesEditor from '../components/fmEngine/ModulationIndexesEditor';
 import KnobBase from '../components/knobs/KnobBase';
 import { useThemeStore } from '../theme/themeStore';
-import { useSynthStore } from '../stores/synthStore';
 import { FilterEditor } from '../components/modulations/FilterEditor';
 
 interface RowProps {
@@ -30,9 +31,8 @@ const Row = styled.div<RowProps>`
 
 const BaseFMGrid = styled.div`
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   width: 100%;
-  max-width: 900px;
 
   background: ${props => props.theme.colors.panel};
   border-radius: 8px;
@@ -44,15 +44,46 @@ const BaseFMGrid = styled.div`
 `;
 
 
-const OperatorGrid = styled.div`
+const OperatorTabs = styled.div`
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-around;
+  gap: 6px;
+  justify-content: center;
+  width: 100%;
+`;
+
+const OperatorTab = styled.button<{ $active: boolean }>`
+  background: ${p => (p.$active ? p.theme.colors.navActive : p.theme.colors.button)};
+  color: ${p => (p.$active ? p.theme.colors.primary : p.theme.colors.text)};
+  border: 1px solid ${p => p.theme.colors.border};
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 0.85rem;
+  font-weight: ${p => (p.$active ? 700 : 500)};
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+
+  &:hover {
+    background: ${p => (p.$active ? p.theme.colors.navActive : p.theme.colors.buttonHover)};
+  }
+`;
+
+const OperatorGrid = styled.div<{ $single?: boolean }>`
+  display: grid;
+  grid-template-columns: ${p => (p.$single ? '1fr' : 'repeat(3, minmax(0, 1fr))')};
+  gap: 12px;
+  padding: 8px;
   margin: 10px auto;
-  max-width: 900px;
+  width: 100%;
+  box-sizing: border-box;
   background: ${props => props.theme.colors.panel};
   border-radius: 8px;
   border: 1px solid ${({ theme }) => theme.colors.border};
+
+  @media (max-width: 768px) {
+    grid-template-columns: 1fr;
+  }
   
   h3{
     margin:0;
@@ -68,7 +99,8 @@ const GlobalKnobWrapper = styled.div`
 export function PatchEditor() {
   const { theme } = useThemeStore();
   const currentPatch = useCurrentPatch();
-  const pfm3Version = useSynthStore(state => state.pfm3Version);
+  const { t } = useTranslation();
+  const [activeTab, setActiveTab] = useState<'all' | number>('all');
 
   if(!currentPatch) {
     return null;
@@ -84,6 +116,7 @@ export function PatchEditor() {
           max={16}
           step={1}
           value={currentPatch.global.velocitySensitivity}
+          defaultValue={8}
           valuePosition="left"
           onChange={(val) =>
             updateGlobal({ velocitySensitivity: Math.round(val) })
@@ -107,6 +140,7 @@ export function PatchEditor() {
           max={16}
           step={1}
           value={currentPatch.global.polyphony}
+          defaultValue={8}
           valuePosition='left'
           onChange={(val) =>
             updateGlobal({ polyphony: Math.round(val) })
@@ -127,6 +161,7 @@ export function PatchEditor() {
           max={12}
           step={1}
           value={currentPatch.global.glideTime}
+          defaultValue={0}
           valuePosition='left'
           onChange={(val) =>
             updateGlobal({ glideTime: Math.round(val) })
@@ -153,10 +188,34 @@ export function PatchEditor() {
         
 
         <Row>
-          <OperatorGrid>
-            {currentPatch.operators.map((op) => (
-              <OperatorPanel opNumber={op.id} key={op.id} />
-            ))}
+          <OperatorGrid $single={activeTab !== 'all'}>
+            <OperatorTabs>
+              <OperatorTab
+                $active={activeTab === 'all'}
+                onClick={() => setActiveTab('all')}
+              >
+                {t('operator.all')}
+              </OperatorTab>
+              {currentPatch.operators.map((op) => (
+                <OperatorTab
+                  key={op.id}
+                  $active={activeTab === op.id}
+                  onClick={() => setActiveTab(op.id)}
+                >
+                  {t('operator.title', { number: op.id })}
+                </OperatorTab>
+              ))}
+            </OperatorTabs>
+
+            {currentPatch.operators
+              .filter((op) => activeTab === 'all' || op.id === activeTab)
+              .map((op) => (
+                <OperatorPanel
+                  opNumber={op.id}
+                  key={op.id}
+                  single={activeTab !== 'all'}
+                />
+              ))}
           </OperatorGrid>
         </Row>
         
@@ -166,9 +225,7 @@ export function PatchEditor() {
 
         <Row>
           <FilterEditor filterIndex={0} />
-          {pfm3Version !== null && pfm3Version > 100 && (
-            <FilterEditor filterIndex={1} />
-          )}
+          <FilterEditor filterIndex={1} />
         </Row>
 
       </FMSynthProvider>

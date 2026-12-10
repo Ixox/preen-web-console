@@ -20,6 +20,7 @@ export interface Theme {
     // Bordures
     border: string;
     borderHover: string;
+    controlBorder: string;
     
     // Accents / Primaires
     primary: string;
@@ -38,6 +39,7 @@ export interface Theme {
     // Knobs et contrôles
     knobBackground: string;
     knobStroke: string;
+    knobStrokeHover: string;
     knobLabel: string;
     knobTick: string;
     
@@ -94,6 +96,7 @@ export const darkTheme: Theme = {
     
     border: '#4a5568',
     borderHover: '#63b3ed',
+    controlBorder: '#718096',
     
     primary: '#63b3ed',
     primaryHover: '#4299e1',
@@ -107,7 +110,8 @@ export const darkTheme: Theme = {
     navActive: '#4a5568',
     
     knobBackground: '#2d3748',
-    knobStroke: '#4a5568',
+    knobStroke: '#6684b7',
+    knobStrokeHover: '#97b2e2',
     knobLabel: '#a0aec0',
     knobTick: '#718096',
     
@@ -161,6 +165,7 @@ export const lightTheme: Theme = {
     
     border: '#e2e8f0',
     borderHover: '#3182ce',
+    controlBorder: '#cbd5e0',
     
     primary: '#3182ce',
     primaryHover: '#2c5282',
@@ -175,6 +180,7 @@ export const lightTheme: Theme = {
     
     knobBackground: '#ffffff',
     knobStroke: '#e2e8f0',
+    knobStrokeHover: '#4a5568',
     knobLabel: '#718096',
     knobTick: '#a0aec0',
     

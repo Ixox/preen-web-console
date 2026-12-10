@@ -1,232 +1,157 @@
-# PreenFM3 Web Editor
+# Preenfm3 Web Console
 
-A modern web editor for the PreenFM3 synthesizer with bidirectional MIDI communication, interactive graphical interface, patch management, and genetic patch breeding.
+A browser-based console and editor for the
+[preenfm3](https://github.com/Ixox/preenfm3) FM synthesizer, talking to the
+hardware over USB (Web Serial).
 
-![React](https://img.shields.io/badge/React-19-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Vite](https://img.shields.io/badge/Vite-6-purple) ![Web MIDI](https://img.shields.io/badge/Web%20MIDI-API-green)
+Edit patches on screen as you play: every change is sent to the synth as you
+turn the knob, and the timbres are synced automatically as soon as you are
+connected.
 
-## ✨ Features
+From the same page you can also manage the preenfm3's content directly:
+oscillator waveforms and envelope curves, samples, Scala scale files, DX7 SysEx,
+patch banks and firmware images - and even flash a new firmware or bootloader.
 
-### 🎹 FM Patch Editing
-- **32 FM algorithms** with interactive SVG routing graph (D3-powered)
-- **6 operators** — waveform, frequency ratio, detune, ADSR envelope, operator curves (7 shapes per segment), keyboard tracking
-- **Modulation indexes** (IM1–IM6) with velocity control
-- **Carrier controls** — individual volume and pan knobs per carrier
+> The whole preenfm3 engine editor comes from
+> **[pvig/preen-web-ui](https://github.com/pvig/preen-web-ui)**. This repository
+> is a fork that adds the USB-console transport, the SD card, sample and
+> firmware tooling and the live console dashboard on top of it. Credit for the
+> editor itself goes to its author.
 
-### 🔊 Modulation Sources
-- **3 LFOs** — 8 shapes (Sin, Saw, Ramp, Square, Random, Noise, Wandering, Flow), frequency 0–99.9 Hz or 9 MIDI Clock divisions (MC/16 to MC×8), bias, phase, key sync
-- **2 LFO Envelopes** — Env1: classic ADSR; Env2: Silence-Attack-Release with loop modes (Off / Silence / Attack loop); interactive visualizer
-- **Modulation Matrix** — 12 configurable routings (source, destination 1, destination 2, amount)
-- **2 Step Sequencers** — 16 steps each, BPM, gate, Internal/External sync, MIDI clock division
+![Preenfm3 Web Console](doc/images/preen-web-console.png)
 
-### 🎛️ Filters, Arpeggiator & Note Curves
-- **Filter 1** — type, param1, param2, gain
-- **Filter 2** — conditionally displayed for firmware version > 100
-- **Arpeggiator** — clock (Off / Internal / External), BPM, direction, octave, pattern, division, duration, latch
-- **2 Note Curves** — before/break/after scaling with curve type selector and SVG visualizer
+## What you can do with it
 
-### 🔌 MIDI Communication
-- **Direct USB connection** to the PreenFM3 (Web MIDI API)
-- **Patch Pull** — full patch retrieval from hardware via NRPN stream
-- **Real-time editing** — every parameter change is sent immediately to the synth
-- **Bidirectional sync** — UI ↔ Hardware
-- **NRPN pacing queue** — prevents buffer overflow on data-heavy sends
+### Console & connection
+- Connect to the preenfm3 over USB, pick a port, disconnect.
+- See the six timbre preset cards, select the active one, watch live meters
+  (L/R), status and stats. Timbres are synced automatically on connect and on
+  every timbre change.
+- Type console commands in the built-in prompt (with history), watch the log,
+  enable `log all`.
+- Grab a screenshot of the device screen and download it as PNG.
+- Run an SD card write benchmark to check the card speed.
+- Switch UI language (EN/FR), dark/light theme, fonts and layout width.
 
+### Patch editor
 
-### 📦 Patch Management
-- **Save/Load `.patch` files** — 1024-byte binary (`FlashSynthParams` format, verified against firmware source)
-- **Bank organizer `.bnk`** — 128-preset banks (128 × 1024 bytes), drag-and-drop reordering, double-click rename, import/export individual patches
-- **4-slot patch memory rack** — quick temporary storage slots; capture current patch, recall or send to Breeder parents
+The complete patch editor (algorithms, operators, modulations and arpeggiator)
+comes from the original [pvig/preen-web-ui](https://github.com/pvig/preen-web-ui)
+project.
 
-### 🧬 Genetic Patch Breeder
-- **Two parent slots** — load a patch from file or pull from hardware
-- **Genetic crossover** — 6 DNA blocks (ALGO, OSC, ENV, MATRIX, FILTER1, FILTER2), each inherited from one parent
-- **Smart matrix merging** — tracks modulation role dominance (TIMBRE / PITCH / AMP_PAN) across parents
-- **Gaussian mutation** — Box-Muller noise per parameter, controlled by a mutation rate slider
-- **Generates 4 children** — each child shows block provenance; per-child actions: Listen (MIDI preview), promote to Parent A/B, Load into editor, Save as `.patch`
+<img src="doc/images/pfm3-patch-editor.png" alt="Patch editor" width="420">
 
-### 📊 Visualizations & UI
-- **D3 algorithm graph** — real-time FM routing visualization
-- **Interactive envelopes** — drag & drop to edit ADSR points
-- **Realistic knobs** — rotary controls with visual feedback (custom `KnobBase` component)
-- **Real-time spectrogram** — microphone input, FFT 2048, Magma colormap LUT (128 frames rolling buffer; also provides normalized buffer for future ML style-conditioning)
-- **Dark / Light theme** toggle
-- **EN / FR internationalization** — `i18next` with 12 translation namespaces; auto-detects browser language
+### User curves
+- Dump, edit and push **user oscillator waveforms** and **envelope curves**,
+  alongside the built-in waveforms, with FFT display.
 
-## 🚀 Quick Start
+<img src="doc/images/pfm3-osc-editor.png" alt="User curves editor" width="420">
 
-### Prerequisites
-- Node.js 18+ and npm
-- A Web MIDI compatible browser (Chrome, Edge, Brave, Opera)
-- PreenFM3 connected via USB
+### SD card
+- Browse the card in four sections and **push, pull, rename or delete** files:
+  - **Banks** - `.bnk` patches (`0:/pfm3`)
+  - **Firmware** - `.bin` images (`0:/`)
+  - **DX7 SysEx** - `.syx` banks (`0:/pfm3/DX7`)
+  - **Scala** - `.scl` scales (`0:/pfm3/scala`)
+- Multi-select for pull and delete, with a local backup before deleting.
 
-### Installation
+<img src="doc/images/pfm3-bank-management.png" alt="SD card file management" width="420">
 
-```bash
-git clone https://github.com/pvig/preen-web-ui.git
+### Samples & Rompler
+
+Samples are for the new **PreenSamp** engine.
+
+- Manage the sample folder (`0:/samples`): list, rename, delete, create it.
+- **Rompler editor** for the PreenSamp engine: import a WAV (mono/stereo), see
+  per-channel plots, drag-select, normalize, ramp up/down, cut/keep, convert to
+  mono 32 kHz 16-bit, preview in the browser and push the sample to the device.
+
+<img src="doc/images/pfm3-sample-editor.png" alt="Sample editor" width="420">
+
+### Firmware
+- **Flash a new firmware** (`.bin`): the file is uploaded to the card with a
+  CRC sidecar, then the bootloader flashes it.
+- **Dump the installed firmware** back to your computer.
+- **Flash the bootloader** itself through the STM32 ROM DFU (WebUSB).
+
+## Requirements
+
+### Browser
+Use a **desktop Chromium browser**: Chrome, Chromium or Edge. Web Serial and
+WebUSB (needed for console communication and DFU) are only reliably available
+there. Other browsers, including Firefox and Safari, are not supported, and
+mobile browsers will not work.
+
+The page must be served from a **secure context**: `https://` or
+`http://localhost`.
+
+### Preenfm3
+- **USB must be enabled on the device** (the console runs over USB).
+- **Bootloader 1.10 or newer** and **firmware 2.00 or newer** to take advantage
+  of everything described above.
+
+## Run it
+
+```sh
+git clone https://github.com/Ixox/preen-web-ui.git
 cd preen-web-ui
 npm install
 npm run dev
 ```
 
-The app will be available at `http://localhost:5173`.
+Open the printed URL (default `http://localhost:5173`) in Chrome or Edge.
 
-### Production Build
+Then, in the **Preenfm3** tab:
 
-```bash
-npm run build
-npm run preview   # Preview the build locally
+1. Plug the preenfm3 in over USB and power it on.
+2. Click **Connect** and pick the serial port. (Chromium may need the device
+   unplugged/replugged once so the port shows up.)
+3. The timbres are loaded automatically as soon as you are connected; click a
+   timbre card to switch the one you are editing.
+4. Edit: changes are sent live. Save on the device itself, or use the SD card
+   tab to manage `.bnk` files.
+
+### Production build
+
+```sh
+npm run build     # type-check + bundle into dist/
+npm run preview   # serve the build locally
 ```
 
-## 📖 Usage
+The app is a static single-page app: any web server can host `dist/`.
+See [doc/docker_deployment.md](doc/docker_deployment.md) for the Docker image
+and nginx setup.
 
-### 1. MIDI Connection
+## Development
 
-1. Plug your PreenFM3 in via USB
-2. Open the web app
-3. Click the **MIDI** menu (top right)
-4. Select your PreenFM3 in both the Input and Output lists
-5. Grant MIDI access when prompted by the browser
-
-### 2. Loading a Patch
-
-**Option A — Pull from hardware**
-1. In the MIDI menu, click **Pull Patch**
-2. The current PreenFM3 patch is loaded into the editor
-
-**Option B — Load from file**
-1. Go to the **Library** tab
-2. Use **Load Patch** to open a `.patch` file
-
-**Option C — From a bank**
-1. Load a `.bnk` file in the Bank Organizer
-2. Drag, rename or export any of the 128 presets
-
-### 3. Editing a Patch
-
-| Tab | What you can do |
-|-----|-----------------|
-| **Patch Editor** | Select FM algorithm, visualize operator routing, adjust modulation indexes, configure all 6 operators |
-| **Modulations** | Configure LFOs (shape, frequency, bias, phase), LFO Envelopes, Step Sequencers, Modulation Matrix |
-| **Arp / Filter** | Arpeggiator, Filters 1 & 2, Note Curves |
-| **Library** | Save/load patches and banks, 4-slot memory rack, Breeder editor |
-
-### 4. Saving
-
-Changes are sent live to the PreenFM3. To save on the hardware itself:
-1. Edit your patch in the editor
-2. On the PreenFM3: Menu → Save → select a slot
-
-To save to disk, use **Save Patch** in the Library tab (exports a `.patch` file).
-
-## 🛠️ Technical Architecture
-
-### Stack
-
-| Technology | Version | Role |
-|------------|---------|------|
-| React | 19 | UI framework |
-| TypeScript | 5.8 | Static typing |
-| Vite | 6 | Build tool & dev server |
-| Zustand + Immer | 5 | State management |
-| styled-components | 6 | CSS-in-JS theming |
-| MUI | 7 | UI component library |
-| D3 | 7 | SVG algorithm visualization |
-| webmidi | 3 | Web MIDI API wrapper |
-| i18next | 25 | Internationalization |
-| Vitest | 2 | Unit testing |
-
-### Project Structure
-
-```
-src/
-├── screens/             # Top-level pages (PatchEditor, Modulations, ArpFilter, Effects, Library)
-├── components/
-│   ├── fmEngine/        # Algorithm selector, operator panels, carrier controls, IM matrix
-│   ├── modulations/     # LFOs, LFO envelopes, step sequencers, matrix, filters, arp, note curves
-│   ├── mutation/        # Patch slot for genetic component source A/B
-│   └── knobs/           # Reusable rotary knob component
-├── stores/              # Zustand stores: patchStore, workspaceStore, mutationStore, synthStore
-├── midi/                # MIDI service, NRPN parser, patch serializer, CC/NRPN map, hooks
-├── utils/               # geneticAlgorithm.ts (Breeder engine)
-├── algo/                # 32 FM algorithm definitions
-├── types/               # TypeScript types
-└── locales/             # en/ and fr/ translation JSON files
+```sh
+npm test          # Vitest
+npm run lint      # ESLint
+npm run build     # tsc + vite build
 ```
 
-### Technical Documentation
+Stack: React 19, TypeScript, Vite, Zustand (+ Immer), styled-components, MUI,
+D3, i18next, Vitest.
 
-- [src/midi/README.md](src/midi/README.md) — MIDI functional usage
-- [src/midi/TECHREADME.md](src/midi/TECHREADME.md) — Detailed MIDI protocol (CC, NRPN, mapping)
-- [PATCH_MANAGEMENT.md](PATCH_MANAGEMENT.md) — Binary format, NRPN, firmware compatibility
-- [copilot/ARCHITECTURE.md](copilot/ARCHITECTURE.md) — Full architecture reference
+The UI never speaks the wire protocol directly: screens and stores call semantic
+methods on a `BaseSynthClient`, and the active backend encodes them. This
+repository ships two backends sharing that seam: MIDI/NRPN (`src/midi`) and the
+USB console (`src/serial`); the console one is selected in
+[`src/config.ts`](src/config.ts).
 
-### Binary Patch Format
+Documentation:
 
-- `.patch` = exactly **1024 bytes** (`FlashSynthParams` struct, float32 little-endian), verified against PreenFM3 firmware source
-- `.bnk` = **128 × 1024 = 131 072 bytes** (flat concatenation of 128 patches)
-- Filter 2 is encoded at binary offset 920; the serializer handles the NRPN address collision with oscillator parameters
+- [doc/architecture.md](doc/architecture.md): structure, screens, stores, backend seam
+- [doc/midi_separation.md](doc/midi_separation.md): MIDI vs console design
+- [doc/adding_a_protocol.md](doc/adding_a_protocol.md): adding a new backend
+- [doc/docker_deployment.md](doc/docker_deployment.md): build and deployment
 
-## 🌐 Browser Compatibility
+## License
 
-| Browser | Support | Notes |
-|---------|---------|-------|
-| Chrome / Chromium | ✅ | Recommended |
-| Edge | ✅ | Recommended |
-| Brave | ✅ | Recommended |
-| Opera | ✅ | |
-| Firefox | ⚠️ | Requires enabling `dom.webmidi.enabled` flag |
-| Safari | ❌ | Web MIDI not supported |
+MIT. See [LICENSE](LICENSE).
 
-## 🎯 Roadmap
+## Credits
 
-### Implemented
-- ✅ Full FM patch editor — 32 algorithms, 6 operators, IM matrix, carrier controls
-- ✅ 3 LFOs with MIDI Clock sync (9 clock modes), bias, phase, key sync
-- ✅ 2 LFO Envelopes (ADSR + loop modes) with interactive visualizer
-- ✅ 2 Step Sequencers (16 steps, BPM, gate, MIDI clock division)
-- ✅ Filters 1 & 2 (Filter 2 conditional on firmware version)
-- ✅ Arpeggiator (full control set)
-- ✅ 2 Note Curves with SVG visualizer
-- ✅ Modulation Matrix (12 rows, source × 2 destinations × amount)
-- ✅ Full NRPN Pull (complete bidirectional sync with hardware)
-- ✅ Full NRPN Push (all parameters sent live on change)
-- ✅ `.patch` file save/load (1024-byte `FlashSynthParams`)
-- ✅ `.bnk` bank organizer (drag-and-drop, rename, import/export)
-- ✅ 4-slot patch memory rack
-- ✅ Genetic Patch Breeder (6-block DNA, Gaussian mutation, 4 children)
-- ✅ Real-time audio spectrogram (microphone, Magma LUT)
-- ✅ EN/FR internationalization (12 namespaces, auto language detection)
-- ✅ Dark/Light theme toggle
-- ✅ Corrected MIDI CC Mix/Pan mapping (empirically verified)
-
-### In Progress / Coming Soon
-- ⏳ Undo / Redo
-
-## 🤝 Contributing
-
-Contributions are welcome! Feel free to:
-- Open issues to report bugs or suggest features
-- Submit pull requests
-- Improve documentation
-
-## 📄 License
-
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
-
-## 🙏 Acknowledgements
-
-- [Xavier Hosxe](https://github.com/Ixox) for the PreenFM3 and its open-source firmware
-- The PreenFM community for support and feedback
-- [Web MIDI API](https://www.w3.org/TR/webmidi/) for making browser-based MIDI communication possible
-
-## 🔗 Useful Links
-
-- [PreenFM3 Firmware](https://github.com/Ixox/preenfm3)
-- [PreenFM3 Website](https://ixox.fr/preenfm2/)
-- [PreenFM2 Official Editor](https://github.com/Ixox/preenfm2Controller)
-- [Web MIDI API Documentation](https://developer.mozilla.org/en-US/docs/Web/API/Web_MIDI_API)
-
----
-
-**Developed with ❤️ for the PreenFM community**
-
+- [pvig](https://github.com/pvig/preen-web-ui) for the original web editor this project is built on, and all the enhancement in the preenfm3 engine.
+- [joegiralt](https://github.com/joegiralt/chimera) for the alternate Chimera firmware, and for the ideas he suggested on the forum.
+- **dx100** (forum user) for the motivation he gave back, with his modification to add the MSFA engine to the preenfm2 firmware.

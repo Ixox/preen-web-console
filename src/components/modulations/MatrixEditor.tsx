@@ -4,14 +4,16 @@ import { useTranslation } from 'react-i18next';
 import { useCurrentPatch, usePatchStore } from '../../stores/patchStore';
 import { useThemeStore } from '../../theme/themeStore';
 import KnobBase from '../knobs/KnobBase';
-import { sendModulationMatrixParam } from '../../midi/midiService';
-import { MATRIX_SOURCE_NAMES, MATRIX_DEST_ORDERED_NAMES } from '../../midi/preenFmConstants';
+import { getSynthClient } from '../../synth/createSynthClient';
+import { MATRIX_SOURCE_NAMES } from '../../params';
+import { useVisibleMatrixDestinations } from '../../synth/useSynthCapabilities';
 
 const MatrixContainer = styled.div`
   background: ${props => props.theme.colors.panel};
   border-radius: 8px;
   padding: 10px;
-  margin-bottom: 10px;
+  width: 100%;
+  flex: 1;
 `;
 
 const MatrixTitle = styled.h3`
@@ -66,6 +68,7 @@ const MatrixSelect = styled.select`
   color: ${props => props.theme.colors.text};
   padding: 4px;
   font-size: 0.75rem;
+  font-family: inherit;
   width: 60px;
 
   &:focus {
@@ -85,26 +88,28 @@ export const MatrixEditor: React.FC = () => {
   const updateModulationMatrixRow = usePatchStore((state) => state.updateModulationMatrixRow);
 
   const modulationSources = MATRIX_SOURCE_NAMES;
-  const destinations = MATRIX_DEST_ORDERED_NAMES;
+  const destinations = useVisibleMatrixDestinations();
+  const destinationOptions = (current: string) =>
+    destinations.includes(current) ? destinations : [current, ...destinations];
 
   const handleSourceChange = (rowIndex: number, source: string) => {
     updateModulationMatrixRow(rowIndex, { source });
-    sendModulationMatrixParam(rowIndex, 'source', source);
+    getSynthClient().setMatrixParam(rowIndex, 'source', source);
   };
 
   const handleDestination1Change = (rowIndex: number, destination1: string) => {
     updateModulationMatrixRow(rowIndex, { destination1 });
-    sendModulationMatrixParam(rowIndex, 'destination1', destination1);
+    getSynthClient().setMatrixParam(rowIndex, 'destination1', destination1);
   };
 
   const handleDestination2Change = (rowIndex: number, destination2: string) => {
     updateModulationMatrixRow(rowIndex, { destination2 });
-    sendModulationMatrixParam(rowIndex, 'destination2', destination2);
+    getSynthClient().setMatrixParam(rowIndex, 'destination2', destination2);
   };
 
   const handleAmountChange = (rowIndex: number, amount: number) => {
     updateModulationMatrixRow(rowIndex, { amount });
-    sendModulationMatrixParam(rowIndex, 'amount', amount);
+    getSynthClient().setMatrixParam(rowIndex, 'amount', amount);
   };
 
   return (
@@ -136,6 +141,7 @@ export const MatrixEditor: React.FC = () => {
                   min={-10}
                   max={24}
                   value={row.amount}
+                  defaultValue={0}
                   onChange={(value) => handleAmountChange(index, value)}
                   step={0.01}
                   color={theme.colors.knobModulation}
@@ -154,7 +160,7 @@ export const MatrixEditor: React.FC = () => {
                 value={row.destination1}
                 onChange={(e) => handleDestination1Change(index, e.target.value)}
               >
-                {destinations.map((dest) => (
+                {destinationOptions(row.destination1).map((dest) => (
                   <option key={dest} value={dest}>
                     {dest}
                   </option>
@@ -168,7 +174,7 @@ export const MatrixEditor: React.FC = () => {
                 value={row.destination2}
                 onChange={(e) => handleDestination2Change(index, e.target.value)}
               >
-                {destinations.map((dest) => (
+                {destinationOptions(row.destination2).map((dest) => (
                   <option key={dest} value={dest}>
                     {dest}
                   </option>
