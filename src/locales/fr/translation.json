@@ -251,9 +251,10 @@
     "digitFont": "Police des chiffres",
     "about": "À propos",
     "info": "Infos",
-    "flashBootloader": "Flasher le bootloader",
+    "flashBootloader": "Flash bootloader (DFU)",
     "flashBootloaderOpen": "Flasher",
-    "open": "Ouvrir"
+    "open": "Ouvrir",
+    "upgradeV1V2": "Mise à jour V1 vers V2"
   },
   "fonts": {
     "system": "Système",
@@ -572,7 +573,7 @@
     "bundledFailed": "Impossible de charger le firmware embarqué ({{msg}})."
   },
   "bootloaderFlash": {
-    "title": "Flasher le bootloader",
+    "title": "Flash bootloader (DFU)",
     "close": "Fermer",
     "hint": "Pour commencer, le PreenFM3 doit être en <strong>mode DFU</strong>. Entrez en mode DFU depuis le bootloader, ou avec le cavalier/bouton sur la carte. Sous Linux il faut une règle udev pour <code>0483:df11</code>. La connexion console est perdue pendant que l'appareil est en mode DFU.",
     "stepFile": "Choisissez votre fichier bootloader",
@@ -590,5 +591,18 @@
     "fromFile": "Depuis un fichier",
     "fileDetail": "{{name}} — {{size}} Ko",
     "progress": "{{pct}} % — {{loaded}} / {{total}} Ko"
+  },
+  "upgradeV1V2": {
+    "title": "Mise à jour V1 vers V2",
+    "close": "Fermer",
+    "intro": "Si votre PreenFM3 tourne encore avec un firmware V1, le protocole console de cette application ne peut pas lui parler : il faut mettre à jour le bootloader et le firmware.",
+    "bootloaderLabel": "Bootloader",
+    "bootloaderText": "utilisez « Flash bootloader (DFU) », en bas de ce menu.",
+    "firmwareLabel": "Firmware",
+    "firmwareText": "copiez le dernier firmware à la racine de la carte SD. Deux possibilités :",
+    "sdCardOption": "Mettez la carte SD dans votre ordinateur.",
+    "bootloaderAccessOption": "Ou entrez dans le bootloader (maintenez le bouton MENU enfoncé à l'allumage du PreenFM3) et utilisez « SD Card access » pour voir la carte SD comme un périphérique de stockage de masse sur votre ordinateur, via le câble USB.",
+    "flashText": "Une fois le firmware sur la carte SD, entrez dans le bootloader, sélectionnez le firmware et appuyez sur FLASH (bouton 1). Tout devrait rentrer dans l'ordre.",
+    "download": "Télécharger le firmware {{version}}"
   }
 }

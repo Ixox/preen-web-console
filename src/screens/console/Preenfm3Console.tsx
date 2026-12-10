@@ -627,8 +627,7 @@ export function Preenfm3Console() {
             <h1>preenfm3 console</h1>
             <ConnLabel $level={connectionLevel}>{connectionLabel}</ConnLabel>
             <Hint>
-              Chromium desktop + Web Serial. Serve from http://localhost. Requires firmware 2.00
-              or newer.
+              This app requires V2. On V1, use “Upgrade V1 to V2” in the menu.
             </Hint>
           </Header>
           <Bar>

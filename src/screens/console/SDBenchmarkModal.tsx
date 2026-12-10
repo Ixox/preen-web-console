@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import styled from 'styled-components';
 import { getPreenfm3Serial, TransferCancelledError } from '../../serial/Preenfm3Serial';
 import { crc32Hex } from '../../utils/crc32';
@@ -115,6 +115,23 @@ const Hint = styled.div`
   color: ${(p) => p.theme.colors.textMuted};
 `;
 
+const IntroText = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: ${(p) => p.theme.colors.textMuted};
+
+  p {
+    margin: 0;
+  }
+
+  strong {
+    color: ${(p) => p.theme.colors.text};
+  }
+`;
+
 const StatusLine = styled.div<{ $ok: boolean }>`
   font-size: 0.82rem;
   color: ${(p) => (p.$ok ? '#37b24d' : '#ff7f7f')};
@@ -148,7 +165,7 @@ const Button = styled.button`
   }
 `;
 
-type Phase = 'writing' | 'reading' | 'deleting' | 'done' | 'error';
+type Phase = 'intro' | 'writing' | 'reading' | 'deleting' | 'done' | 'error';
 
 interface TransferResult {
   writeBytesPerSec: number;
@@ -160,6 +177,7 @@ interface TransferResult {
 }
 
 const PHASE_LABEL: Record<Phase, string> = {
+  intro: 'Ready to benchmark',
   writing: 'Writing 3 MB to SD card…',
   reading: 'Reading 3 MB back from SD card…',
   deleting: 'Deleting 0:/dummy.bin…',
@@ -168,7 +186,7 @@ const PHASE_LABEL: Record<Phase, string> = {
 };
 
 function formatSpeed(bytesPerSec: number): string {
-  return `${(bytesPerSec / 1024).toFixed(1)} Kb/s`;
+  return `${(bytesPerSec / 1024).toFixed(1)} KB/s`;
 }
 
 /** Build a 3 MB payload of random bytes, using the platform RNG. */
@@ -187,12 +205,11 @@ function makePayload(size: number): Uint8Array {
 }
 
 export function SDBenchmarkModal({ onClose }: { onClose: () => void }) {
-  const [phase, setPhase] = useState<Phase>('writing');
+  const [phase, setPhase] = useState<Phase>('intro');
   const [progress, setProgress] = useState({ loaded: 0, total: SD_BENCHMARK_BYTES });
   const [speed, setSpeed] = useState(0);
   const [result, setResult] = useState<TransferResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const startedRef = useRef(false);
 
   const run = useCallback(async () => {
     const serial = getPreenfm3Serial();
@@ -284,12 +301,6 @@ export function SDBenchmarkModal({ onClose }: { onClose: () => void }) {
     }
   }, [onClose]);
 
-  useEffect(() => {
-    if (startedRef.current) return;
-    startedRef.current = true;
-    void run();
-  }, [run]);
-
   const busy = phase === 'writing' || phase === 'reading' || phase === 'deleting';
   const pct =
     phase === 'deleting'
@@ -306,60 +317,84 @@ export function SDBenchmarkModal({ onClose }: { onClose: () => void }) {
         </Header>
 
         <Body>
-          <PhaseLine>
-            <PhaseLabel>{PHASE_LABEL[phase]}</PhaseLabel>
-            {busy ? <Speed>{formatSpeed(speed)}</Speed> : null}
-          </PhaseLine>
+          {phase === 'intro' ? (
+            <IntroText>
+              <p>
+                This process will write and read a <strong>3 MB</strong> file on your SD card to
+                verify performance through the USB console.
+              </p>
+              <p>
+                You should see around <strong>200 KB/s</strong> writing, and{' '}
+                <strong>750 KB/s</strong> reading.
+              </p>
+            </IntroText>
+          ) : (
+            <>
+              <PhaseLine>
+                <PhaseLabel>{PHASE_LABEL[phase]}</PhaseLabel>
+                {busy ? <Speed>{formatSpeed(speed)}</Speed> : null}
+              </PhaseLine>
 
-          <ProgressTrack>
-            <ProgressFill $pct={pct} />
-          </ProgressTrack>
-          <Percent>
-            {phase === 'done'
-              ? '100 %'
-              : `${pct.toFixed(0)} % — ${(progress.loaded / (1024 * 1024)).toFixed(1)} / ${(
-                  progress.total /
-                  (1024 * 1024)
-                ).toFixed(1)} MB`}
-          </Percent>
+              <ProgressTrack>
+                <ProgressFill $pct={pct} />
+              </ProgressTrack>
+              <Percent>
+                {phase === 'done'
+                  ? '100 %'
+                  : `${pct.toFixed(0)} % — ${(progress.loaded / (1024 * 1024)).toFixed(1)} / ${(
+                      progress.total /
+                      (1024 * 1024)
+                    ).toFixed(1)} MB`}
+              </Percent>
 
-          {phase === 'done' && result ? (
-            <ResultBox>
-              <ResultRow>
-                <span>Write speed:</span>
-                <ResultValue>{formatSpeed(result.writeBytesPerSec)}</ResultValue>
-              </ResultRow>
-              <ResultRow>
-                <span>Read speed:</span>
-                <ResultValue>{formatSpeed(result.readBytesPerSec)}</ResultValue>
-              </ResultRow>
-              <ResultRow>
-                <span>CRC (sent / read):</span>
-                <ResultValue>
-                  {result.sentCrc} / {result.receivedCrc}
-                </ResultValue>
-              </ResultRow>
-              <StatusLine $ok={result.crcOk}>
-                {result.crcOk ? 'CRC verification successful' : 'CRC verification failed'}
-              </StatusLine>
-            </ResultBox>
-          ) : null}
+              {phase === 'done' && result ? (
+                <ResultBox>
+                  <ResultRow>
+                    <span>Write speed:</span>
+                    <ResultValue>{formatSpeed(result.writeBytesPerSec)}</ResultValue>
+                  </ResultRow>
+                  <ResultRow>
+                    <span>Read speed:</span>
+                    <ResultValue>{formatSpeed(result.readBytesPerSec)}</ResultValue>
+                  </ResultRow>
+                  <ResultRow>
+                    <span>CRC (sent / read):</span>
+                    <ResultValue>
+                      {result.sentCrc} / {result.receivedCrc}
+                    </ResultValue>
+                  </ResultRow>
+                  <StatusLine $ok={result.crcOk}>
+                    {result.crcOk ? 'CRC verification successful' : 'CRC verification failed'}
+                  </StatusLine>
+                </ResultBox>
+              ) : null}
 
-          {phase === 'done' && result?.deleteError ? (
-            <StatusLine $ok={false}>
-              Could not delete {SD_BENCHMARK_PATH}: {result.deleteError}
-            </StatusLine>
-          ) : null}
+              {phase === 'done' && result?.deleteError ? (
+                <StatusLine $ok={false}>
+                  Could not delete {SD_BENCHMARK_PATH}: {result.deleteError}
+                </StatusLine>
+              ) : null}
 
-          {phase === 'done' && !result?.deleteError ? (
-            <Hint>{SD_BENCHMARK_PATH} deleted.</Hint>
-          ) : null}
+              {phase === 'done' && !result?.deleteError ? (
+                <Hint>{SD_BENCHMARK_PATH} deleted.</Hint>
+              ) : null}
 
-          {phase === 'error' && error ? <StatusLine $ok={false}>{error}</StatusLine> : null}
+              {phase === 'error' && error ? <StatusLine $ok={false}>{error}</StatusLine> : null}
+            </>
+          )}
         </Body>
 
         <Actions>
-          {phase === 'writing' || phase === 'reading' ? (
+          {phase === 'intro' ? (
+            <>
+              <Button type="button" onClick={() => void run()}>
+                Go !
+              </Button>
+              <Button type="button" onClick={onClose}>
+                Close
+              </Button>
+            </>
+          ) : phase === 'writing' || phase === 'reading' ? (
             <Button
               type="button"
               onClick={() => {

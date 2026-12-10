@@ -251,9 +251,10 @@
     "digitFont": "Digit font",
     "about": "About",
     "info": "Info",
-    "flashBootloader": "Flash bootloader",
+    "flashBootloader": "DFU bootloader flash",
     "flashBootloaderOpen": "Flash",
-    "open": "Open"
+    "open": "Open",
+    "upgradeV1V2": "Upgrade V1 to V2"
   },
   "fonts": {
     "system": "System",
@@ -572,7 +573,7 @@
     "bundledFailed": "Could not load the bundled firmware ({{msg}})."
   },
   "bootloaderFlash": {
-    "title": "Flash bootloader",
+    "title": "DFU bootloader flash",
     "close": "Close",
     "hint": "To start, the PreenFM3 must be in <strong>DFU mode</strong>. Enter DFU mode from the bootloader, or with the jumper/button on the PCB. On Linux you need a udev rule for <code>0483:df11</code>. The console connection drops while the device is in DFU mode.",
     "stepFile": "Choose your bootloader file",
@@ -590,5 +591,18 @@
     "fromFile": "From file",
     "fileDetail": "{{name}} — {{size}} KB",
     "progress": "{{pct}} % — {{loaded}} / {{total}} KB"
+  },
+  "upgradeV1V2": {
+    "title": "Upgrade V1 to V2",
+    "close": "Close",
+    "intro": "If your PreenFM3 still runs a V1 firmware, this app's console protocol cannot talk to it: you need to upgrade both the bootloader and the firmware.",
+    "bootloaderLabel": "Bootloader",
+    "bootloaderText": "use DFU bootloader flash, at the bottom of this menu.",
+    "firmwareLabel": "Firmware",
+    "firmwareText": "copy the latest firmware to the root folder of the SD card. Two ways to do it:",
+    "sdCardOption": "Put the SD card in your computer.",
+    "bootloaderAccessOption": "Or enter the bootloader (hold the MENU button while turning the PreenFM3 on) and use “SD Card access” to see the SD card as a regular mass storage device on your computer, over the USB cable.",
+    "flashText": "Once the firmware is on the SD card, enter the bootloader, select the firmware and press FLASH (button 1). You should be fine.",
+    "download": "Download firmware {{version}}"
   }
 }

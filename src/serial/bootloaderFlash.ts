@@ -1,5 +1,5 @@
-import { DFU_FLASH_START, DfuSeDevice, requestDfuDevice } from './dfuse';
-import type { USBDevice } from './webUsb';
+import { DFU_FLASH_START } from './dfuse';
+import { flashImageOverDfu, type DfuFlashHooks, type DfuFlashStep } from './dfuFlash';
 
 /** The bootloader must fit the first flash sector (128 KB). */
 export const MAX_BOOTLOADER_BYTES = 128 * 1024;
@@ -7,16 +7,8 @@ export const MAX_BOOTLOADER_BYTES = 128 * 1024;
 /** Where the STM32H7 ROM DFU writes the pfm3 bootloader. */
 export const BOOTLOADER_ADDRESS = DFU_FLASH_START;
 
-export type BootloaderFlashStep = 'connect' | 'erase' | 'write' | 'restart';
-
-export interface BootloaderFlashHooks {
-  /** Already-selected DFU device (picked in a previous user gesture). */
-  device?: USBDevice;
-  /** Defaults to {@link requestDfuDevice}; injectable for tests. */
-  requestDevice?: () => Promise<USBDevice>;
-  onStep?: (step: BootloaderFlashStep) => void;
-  onProgress?: (loaded: number, total: number) => void;
-}
+export type BootloaderFlashStep = DfuFlashStep;
+export type BootloaderFlashHooks = DfuFlashHooks;
 
 /**
  * Validate a chosen bootloader file. Returns an error message, or `null` when
@@ -53,29 +45,7 @@ export async function flashBootloader(
   bin: Uint8Array,
   hooks: BootloaderFlashHooks = {},
 ): Promise<void> {
-  const { device: preselected, requestDevice = requestDfuDevice, onStep, onProgress } = hooks;
-
-  let device = preselected;
-  if (!device) {
-    onStep?.('connect');
-    device = await requestDevice();
-  }
-  const dfu = new DfuSeDevice(device);
-
-  try {
-    await dfu.open();
-
-    onStep?.('erase');
-    await dfu.erase(BOOTLOADER_ADDRESS, bin.length, onProgress);
-
-    onStep?.('write');
-    await dfu.write(bin, BOOTLOADER_ADDRESS, onProgress);
-
-    onStep?.('restart');
-    await dfu.leave();
-  } finally {
-    await dfu.close();
-  }
+  await flashImageOverDfu(bin, BOOTLOADER_ADDRESS, hooks);
 }
 
 /** Turn a WebUSB / DFU failure into a readable hint. */

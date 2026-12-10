@@ -38,3 +38,8 @@ export async function fetchFirmwareBytes(fw: AvailableFirmware): Promise<Uint8Ar
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return new Uint8Array(await res.arrayBuffer());
 }
+
+/** Public URL of an image in `bin/`, for a direct browser download. */
+export function firmwareFileUrl(fw: AvailableFirmware): string {
+  return `${firmwareDirUrl()}${fw.file}`;
+}

@@ -139,11 +139,18 @@ the proxy.
 
 ### 5.1 Firmware images (`bin/`)
 
-Both flash modals (*Flash firmware* and *Flash bootloader*) offer the same two
-sources: a file picked from the computer, and the newest image already on the
-server, shown as **Firmware x.yy** or **Bootloader x.yy**. The second source
-reads `~/preen-web-console/bin/`, so updating it does not need a new image or a
-new Jenkins build:
+All three firmware dialogs use the images in `bin/`, so updating them does not
+need a new image or a new Jenkins build:
+
+- *Flash firmware* (console) and *DFU bootloader flash* (hamburger menu) offer a
+  file picked from the computer and the newest image already on the server,
+  shown as **Firmware x.yy** / **Bootloader x.yy**.
+- *Upgrade V1 to V2* (hamburger menu) only offers to download the newest
+  firmware: the application cannot be flashed over the H743 ROM DFU on every
+  chip revision (bank 2 at `0x08100000` is unreachable on some), so the upgrade
+  goes through the V2 bootloader and the SD card.
+
+They read `~/preen-web-console/bin/`:
 
 ```sh
 scp p3_1_100.bin p3_boot_1_11.bin xavier@192.168.1.4:~/preen-web-console/bin/

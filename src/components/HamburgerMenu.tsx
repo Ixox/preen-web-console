@@ -9,6 +9,7 @@ import { StyledSelect } from './StyledSelect';
 import { controlButton, CONTROL_HEIGHT, CONTROL_RADIUS } from '../theme/controls';
 
 import { FlashBootloaderModal } from './FlashBootloaderModal';
+import { UpgradeV1V2Modal } from './UpgradeV1V2Modal';
 
 const MenuContainer = styled.div`
   position: relative;
@@ -69,6 +70,8 @@ const AboutButton = styled.button`
 
 const MenuFooter = styled.div`
   display: flex;
+  flex-direction: column;
+  gap: 8px;
   padding: 12px 16px 16px;
   border-top: 1px solid ${props => props.theme.colors.border};
 `;
@@ -196,6 +199,7 @@ export const HamburgerMenu: React.FC = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [isBootloaderOpen, setIsBootloaderOpen] = useState(false);
+  const [isUpgradeOpen, setIsUpgradeOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const {
     starfieldEnabled, toggleStarfield, knobDragMode, setKnobDragMode,
@@ -225,6 +229,11 @@ export const HamburgerMenu: React.FC = () => {
 
   const handleBootloaderClick = () => {
     setIsBootloaderOpen(true);
+    setIsMenuOpen(false);
+  };
+
+  const handleUpgradeClick = () => {
+    setIsUpgradeOpen(true);
     setIsMenuOpen(false);
   };
 
@@ -318,12 +327,19 @@ export const HamburgerMenu: React.FC = () => {
           </MenuItem>
 
           <MenuFooter>
+            <MenuAction onClick={handleUpgradeClick}>
+              {t('menu.upgradeV1V2', 'Upgrade V1 to V2')}
+            </MenuAction>
             <MenuAction onClick={handleBootloaderClick}>
-              {t('menu.flashBootloader', 'Flash bootloader')}
+              {t('menu.flashBootloader', 'DFU bootloader flash')}
             </MenuAction>
           </MenuFooter>
         </DropdownMenu>
       </MenuContainer>
+
+      {isUpgradeOpen && (
+        <UpgradeV1V2Modal onClose={() => setIsUpgradeOpen(false)} />
+      )}
 
       {isBootloaderOpen && (
         <FlashBootloaderModal onClose={() => setIsBootloaderOpen(false)} />
