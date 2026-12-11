@@ -61,14 +61,12 @@ export interface Preenfm3Snapshot {
   presets: PresetEntry[];
   screenshot: ScreenshotData | null;
   meters: MeterReading[];
-  logAll: boolean;
 }
 
 export interface Preenfm3SerialEvents {
   log: LogEntry;
   connection: { label: string; level: ConnLevel };
   busy: boolean;
-  logAll: boolean;
   status: KV[];
   stats: KV[];
   presets: PresetEntry[];
@@ -228,7 +226,6 @@ export class Preenfm3Serial {
   private fwDumpState: FirmwareDumpState = null;
   private fwDumpTimer: ReturnType<typeof setTimeout> | null = null;
   private cancelRequested = false;
-  private logAllEnabled = false;
   private presetReq: PresetDumpEntry | null = null;
   private presetState: PresetDumpState = null;
   private presetTimer: ReturnType<typeof setTimeout> | null = null;
@@ -265,7 +262,6 @@ export class Preenfm3Serial {
       presets: this.presetsList,
       screenshot: this.screenshotData,
       meters: this.metersList,
-      logAll: this.logAllEnabled,
     };
   }
 
@@ -297,18 +293,6 @@ export class Preenfm3Serial {
   /** Clear the persisted console log. */
   clearLog(): void {
     this.logEntries = [];
-  }
-
-  /** Mirror every byte-level exchange (TX lines, RX lines) into the log. */
-  setLogAll(value: boolean): void {
-    if (this.logAllEnabled === value) return;
-    this.logAllEnabled = value;
-    this.emit('logAll', value);
-    this.log(value ? 'Log all: on' : 'Log all: off', 'debug');
-  }
-
-  get logAll(): boolean {
-    return this.logAllEnabled;
   }
 
   private log(text: string, level: LogLevel = ''): void {
@@ -360,10 +344,7 @@ export class Preenfm3Serial {
 
   private async sendLine(cmd: string, quiet = false): Promise<void> {
     if (!this.connected || !this.writer) throw new Error('not connected');
-    if (!quiet) {
-      debugLog(`🖥️ CONSOLE TX: ${cmd}`);
-      if (this.logAllEnabled) this.log('pfm3 > ' + cmd, 'debug');
-    }
+    if (!quiet) debugLog(`🖥️ CONSOLE TX: ${cmd}`);
     await this.writer.write(encoder.encode(cmd + '\n'));
   }
 
@@ -406,12 +387,12 @@ export class Preenfm3Serial {
     this.setBusy(true);
     const key = cmd.trim().toLowerCase();
     try {
-      if (!quiet && !this.logAllEnabled) this.log('pfm3 > ' + cmd);
+      if (!quiet) this.log('pfm3 > ' + cmd);
       const lines = await this.withLock(() => this.rawCommand(cmd));
       const hasError = lines.some((line) => line.startsWith('ERR '));
-      if (!quiet && !this.logAllEnabled) {
+      if (!quiet) {
         for (const line of lines) this.log(line, line.startsWith('ERR ') ? 'err' : '');
-      } else if (hasError && !this.logAllEnabled) {
+      } else if (hasError) {
         for (const line of lines) this.log(line, 'err');
       }
       if (!hasError) {
@@ -441,14 +422,14 @@ export class Preenfm3Serial {
     // and the timbre dump can queue behind each other.
     this.setBusy(true);
     try {
-      if (echo && !this.logAllEnabled) this.log('pfm3 > ' + cmd);
+      if (echo) this.log('pfm3 > ' + cmd);
       const lines = await this.withLock(() => this.rawCommand(cmd));
       const err = lines.find((line) => line.startsWith('ERR '));
       if (err) {
         this.log(err, 'err');
         return;
       }
-      if (echo && !this.logAllEnabled) {
+      if (echo) {
         for (const line of lines) this.log(line);
       }
       this.setPresets(parsePresets(lines));
@@ -712,16 +693,6 @@ export class Preenfm3Serial {
     return this.writer.write(bytes);
   }
 
-  /** Summarise a binary body in the log instead of dumping every byte. */
-  private traceBody(label: string, bytes: number): void {
-    if (this.logAllEnabled) this.log(`< ${label}: ${bytes} bytes`, 'debug');
-  }
-
-  /** Summarise a binary body in the log, always (dump/preset bodies). */
-  private logBinaryBody(bytes: number): void {
-    this.log(`<${bytes} bytes of binary>`, 'debug');
-  }
-
   // ── SD file upload (`push <remote> <bytes>`) ───────────────────────────────
 
   private clearFilePush(): FilePushEntry | null {
@@ -750,7 +721,6 @@ export class Preenfm3Serial {
     bytes: Uint8Array,
     onProgress: TransferProgress | null,
   ): Promise<void> {
-    if (this.logAllEnabled) this.log(`> file body: ${bytes.length} bytes`, 'debug');
     for (let offset = 0; offset < bytes.length; offset += FILE_PUSH_CHUNK) {
       if (this.cancelRequested) {
         // Stop sending: the firmware times out after 1 s of silence, deletes
@@ -1027,7 +997,6 @@ export class Preenfm3Serial {
     try {
       await this.writer.write(new Uint8Array([0x18]));
       debugLog('🖥️ CONSOLE TX: <0x18 cancel>');
-      if (this.logAllEnabled) this.log('pfm3 > <0x18 cancel>', 'debug');
     } catch {
       /* the port may already be gone */
     }
@@ -1066,7 +1035,6 @@ export class Preenfm3Serial {
     if (!this.connected || !this.writer) return;
     const line = `s ${timbre} ${ordinal} ${Math.round(step)}\n`;
     debugLog(`🖥️ CONSOLE TX: ${line.trimEnd()}`);
-    if (this.logAllEnabled) this.log('pfm3 > ' + line.trimEnd(), 'debug');
     void this.writer.write(encoder.encode(line)).catch(() => undefined);
   }
 
@@ -1165,7 +1133,6 @@ export class Preenfm3Serial {
   // ── Receive loop ───────────────────────────────────────────────────────────
 
   private dispatchLine(line: string): void {
-    if (this.logAllEnabled) this.log('< ' + line, 'debug');
     // Unsolicited parameter events may interleave with command responses.
     if (line.startsWith('E ')) {
       const event = parseEventLine(line);
@@ -1183,15 +1150,9 @@ export class Preenfm3Serial {
       const notification = parseNotificationLine(line);
       if (notification) {
         debugLog(`📥 CONSOLE N ${notification.kind} (timbre ${notification.timbre})`);
-        this.log(`N ${notification.kind} ${notification.timbre}`, 'debug');
         this.emit('notification', notification);
         return;
       }
-    }
-    // A dump header arriving outside a pending text command comes from one of
-    // the binary state machines; show it so the console reflects the exchange.
-    if (!this.logAllEnabled && !this.pending && line.startsWith('D ')) {
-      this.log(line, 'debug');
     }
     if (this.pushReq) {
       if (this.pushState === 'header') {
@@ -1399,7 +1360,8 @@ export class Preenfm3Serial {
       }
       return;
     }
-    if (!this.logAllEnabled) this.log(line);
+    // Anything else (acks of fire-and-forget commands such as `s`, stray
+    // notifications) is not a response to what the user typed: drop it.
   }
 
   private async pumpLoop(sid: number): Promise<void> {
@@ -1408,7 +1370,6 @@ export class Preenfm3Serial {
         const queue = this.queue;
         if (this.presetState === 'body' && this.presetReq) {
           const body = await queue.readExactly(this.presetReq.count * 4, 10000);
-          this.logBinaryBody(body.length);
           this.presetReq.records = parsePresetRecords(body, this.presetReq.count);
           this.presetState = 'trailer';
           continue;
@@ -1416,7 +1377,6 @@ export class Preenfm3Serial {
         if (this.dumpState === 'body' && this.dumpReq) {
           const total = 4 + this.dumpReq.count * 4;
           const body = await queue.readExactly(total, 10000);
-          this.logBinaryBody(body.length);
           this.dumpReq.body = body;
           this.dumpState = 'trailer';
           continue;
@@ -1469,7 +1429,6 @@ export class Preenfm3Serial {
             }
             req.body = body;
           }
-          this.traceBody('pull body', req.body ? req.body.length : 0);
           this.pullState = 'trailer';
           continue;
         }
@@ -1516,13 +1475,11 @@ export class Preenfm3Serial {
             offset += chunk.length;
           }
           req.body = body;
-          this.traceBody('firmware body', body.length);
           this.fwDumpState = 'crc';
           continue;
         }
         if (this.shotState === 'body') {
           const body = await queue.readExactly(SHOT_BYTES, 10000);
-          this.traceBody('raw screenshot', body.length);
           this.setScreenshot({
             width: SHOT_W,
             height: SHOT_H,
@@ -1533,7 +1490,6 @@ export class Preenfm3Serial {
         }
         if (this.shotState === 'rle') {
           const packets = await this.readRle();
-          this.traceBody('rle screenshot', packets.length);
           this.setScreenshot({
             width: SHOT_W,
             height: SHOT_H,

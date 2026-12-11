@@ -15,7 +15,7 @@ describe('visibleTabsFor', () => {
           midiConnected: false,
         }),
       ),
-    ).toEqual(['preenfm3', 'banks', 'user', 'patch', 'modulations', 'arp']);
+    ).toEqual(['preenfm3', 'banks', 'patch', 'modulations', 'arp', 'user']);
   });
 
   it('shows only the console tab when disconnected', () => {
@@ -85,7 +85,7 @@ describe('visibleTabsFor', () => {
             midiConnected: false,
           }),
         ),
-      ).toEqual(['preenfm3', 'banks', 'user', 'patch', 'modulations', 'arp']);
+      ).toEqual(['preenfm3', 'banks', 'patch', 'modulations', 'arp', 'user']);
     }
   });
 
@@ -125,7 +125,7 @@ describe('visibleTabsFor', () => {
           midiConnected: true,
         }),
       ),
-    ).toEqual(['preenfm3', 'user', 'patch', 'modulations', 'arp', 'tools']);
+    ).toEqual(['preenfm3', 'patch', 'modulations', 'arp', 'user', 'tools']);
   });
 
   it('shows the console plus MIDI-only tabs in MIDI mode without an output', () => {

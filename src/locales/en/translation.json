@@ -595,14 +595,21 @@
   "upgradeV1V2": {
     "title": "Upgrade V1 to V2",
     "close": "Close",
-    "intro": "If your PreenFM3 still runs a V1 firmware, this app's console protocol cannot talk to it: you need to upgrade both the bootloader and the firmware.",
-    "bootloaderLabel": "Bootloader",
-    "bootloaderText": "use DFU bootloader flash, at the bottom of this menu.",
-    "firmwareLabel": "Firmware",
-    "firmwareText": "copy the latest firmware to the root folder of the SD card. Two ways to do it:",
-    "sdCardOption": "Put the SD card in your computer.",
-    "bootloaderAccessOption": "Or enter the bootloader (hold the MENU button while turning the PreenFM3 on) and use “SD Card access” to see the SD card as a regular mass storage device on your computer, over the USB cable.",
-    "flashText": "Once the firmware is on the SD card, enter the bootloader, select the firmware and press FLASH (button 1). You should be fine.",
-    "download": "Download firmware {{version}}"
+    "hint": "This popup will flash, over DFU, the new bootloader and a minimal V2 firmware so that it can communicate with the console.<br /><br /> For that, your preenfm3 must be in <strong>DFU mode</strong>: <br />from the bootloader, or with the jumper/button on the PCB. (On Linux you need a udev rule for <code>0483:df11</code>) ",
+    "stepReady": "Ready to upgrade",
+    "stepDfu": "Select DFU device",
+    "stepFlash": "Flash bootloader + minimal firmware",
+    "readyDetail": "New bootloader + a minimal V2 firmware",
+    "deviceDetail": "DFU device selected (0x{{vendorId}}:0x{{productId}})",
+    "imageBootloader": "Bootloader",
+    "imageFirmware": "Minimal firmware",
+    "go": "Go !",
+    "selectDfu": "Select DFU",
+    "flash": "Flash !",
+    "flashing": "Flashing…",
+    "progress": "{{pct}} % — {{loaded}} / {{total}} KB",
+    "noWebUsb": "WebUSB is not available in this browser. Use Chrome or Edge over https or localhost.",
+    "missingImages": "Missing in bin/: {{names}}. The upgrade needs the newest p3_boot_*.bin and p3_firmware_min.bin.",
+    "done": "The minimal firmware is flashed, so your preenfm3 can now communicate with the console. Go to the home page, connect, then use “Firmware flash” to install the real firmware."
   }
 }

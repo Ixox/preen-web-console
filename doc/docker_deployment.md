@@ -145,15 +145,17 @@ need a new image or a new Jenkins build:
 - *Flash firmware* (console) and *DFU bootloader flash* (hamburger menu) offer a
   file picked from the computer and the newest image already on the server,
   shown as **Firmware x.yy** / **Bootloader x.yy**.
-- *Upgrade V1 to V2* (hamburger menu) only offers to download the newest
-  firmware: the application cannot be flashed over the H743 ROM DFU on every
-  chip revision (bank 2 at `0x08100000` is unreachable on some), so the upgrade
-  goes through the V2 bootloader and the SD card.
+- *Upgrade V1 to V2* (hamburger menu) flashes, over DFU, the newest bootloader
+  plus **`p3_firmware_min.bin`** — a minimal firmware that fits in flash bank 1
+  (the full image would cross `0x08100000`, which the ROM DFU of some H743
+  revisions cannot write). The console then flashes the real firmware over the
+  SD card. `bin/` must therefore contain `p3_firmware_min.bin` as well.
 
 They read `~/preen-web-console/bin/`:
 
 ```sh
-scp p3_1_100.bin p3_boot_1_11.bin xavier@192.168.1.4:~/preen-web-console/bin/
+scp p3_1_100.bin p3_boot_1_11.bin p3_firmware_min.bin \
+  xavier@192.168.1.4:~/preen-web-console/bin/
 ```
 
 `p3_<major>_<minor>.bin` feeds the firmware button, `p3_boot_<major>_<minor>.bin`
@@ -269,4 +271,5 @@ requires `docker compose pull` before every `up -d`.
 | Old version still served | `Cache-Control` on `index.html` lost, or the reverse proxy caches HTML. |
 | Jenkins clone fails | `GIT_CREDENTIALS` does not match a credential ID, or the repo is private and the credential lacks access. |
 | No **Firmware x.yy** / **Bootloader x.yy** button in a flash modal | `~/preen-web-console/bin` is empty, not mounted, or holds no file named `p3_<major>_<minor>.bin` / `p3_boot_<major>_<minor>.bin`. Check `curl https://<host>/bin/` returns a JSON listing. |
+| *Upgrade V1 to V2* says images are missing | `p3_firmware_min.bin` or a `p3_boot_*.bin` is absent from `~/preen-web-console/bin`. The `Go !` button stays disabled until both are there. |
 | `permission denied` when copying a firmware to `bin/` | The folder was created by Docker as `root`; recreate it: `sudo rm -rf ~/preen-web-console/bin && mkdir ~/preen-web-console/bin`, then `docker compose up -d`. |

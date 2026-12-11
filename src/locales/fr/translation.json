@@ -595,14 +595,21 @@
   "upgradeV1V2": {
     "title": "Mise à jour V1 vers V2",
     "close": "Fermer",
-    "intro": "Si votre PreenFM3 tourne encore avec un firmware V1, le protocole console de cette application ne peut pas lui parler : il faut mettre à jour le bootloader et le firmware.",
-    "bootloaderLabel": "Bootloader",
-    "bootloaderText": "utilisez « Flash bootloader (DFU) », en bas de ce menu.",
-    "firmwareLabel": "Firmware",
-    "firmwareText": "copiez le dernier firmware à la racine de la carte SD. Deux possibilités :",
-    "sdCardOption": "Mettez la carte SD dans votre ordinateur.",
-    "bootloaderAccessOption": "Ou entrez dans le bootloader (maintenez le bouton MENU enfoncé à l'allumage du PreenFM3) et utilisez « SD Card access » pour voir la carte SD comme un périphérique de stockage de masse sur votre ordinateur, via le câble USB.",
-    "flashText": "Une fois le firmware sur la carte SD, entrez dans le bootloader, sélectionnez le firmware et appuyez sur FLASH (bouton 1). Tout devrait rentrer dans l'ordre.",
-    "download": "Télécharger le firmware {{version}}"
+    "hint": "Ce popup va flasher, en DFU, le nouveau bootloader et un firmware V2 minimal.<br /><br /> Pour cela, votre preenfm3 doit être en <strong>mode DFU</strong> : <br />depuis le bootloader, ou avec le cavalier/bouton sur la carte. (Sous Linux il faut une règle udev pour <code>0483:df11</code>) ",
+    "stepReady": "Prêt pour la mise à jour",
+    "stepDfu": "Sélection du périphérique DFU",
+    "stepFlash": "Flashage du bootloader + du firmware minimal",
+    "readyDetail": "Nouveau bootloader + un firmware V2 minimal",
+    "deviceDetail": "Périphérique DFU sélectionné (0x{{vendorId}}:0x{{productId}})",
+    "imageBootloader": "Bootloader",
+    "imageFirmware": "Firmware minimal",
+    "go": "Go !",
+    "selectDfu": "Sélectionner le DFU",
+    "flash": "Flasher !",
+    "flashing": "Flashage…",
+    "progress": "{{pct}} % — {{loaded}} / {{total}} Ko",
+    "noWebUsb": "WebUSB n'est pas disponible dans ce navigateur. Utilisez Chrome ou Edge en https ou sur localhost.",
+    "missingImages": "Absent de bin/ : {{names}}. La mise à jour a besoin du dernier p3_boot_*.bin et de p3_firmware_min.bin.",
+    "done": "Le firmware minimal est flashé : la console peut maintenant communiquer avec le PreenFM3. Revenez à la page principale, connectez-vous, puis utilisez « Flash firmware » pour installer le vrai firmware."
   }
 }

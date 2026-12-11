@@ -83,7 +83,7 @@ editor is a view over the current patch.
 | `src/midi/` | MIDI/NRPN backend: transport, NRPN encode/decode, patch serialization, capabilities, MIDI-specific UI. |
 | `src/serial/` | USB-console backend: serial connection, console protocol, parameter table, parsing, patch sync hooks. |
 | `src/params/` | Protocol-neutral enums, ranges, scaling, firmware constants and the capability model. No wire addresses should leak out of here. |
-| `src/firmware/` | Firmware and bootloader images offered by the flash dialogs: `availableFirmware.ts` (pure parsing/version selection of `p3_<major>_<minor>.bin` and `p3_boot_<major>_<minor>.bin`) and `firmwareFiles.ts` (lists `bin/` at runtime, fetches the bytes). `bin/` is not in git: it is bind-mounted from the host — see `doc/docker_deployment.md`. |
+| `src/firmware/` | Images offered by the flash dialogs: `availableFirmware.ts` (pure parsing/version selection of `p3_<major>_<minor>.bin` and `p3_boot_<major>_<minor>.bin`) and `firmwareFiles.ts` (lists `bin/` at runtime, fetches the bytes, plus the fixed `p3_firmware_min.bin` used by the V1→V2 upgrade). `bin/` is not in git: it is bind-mounted from the host — see `doc/docker_deployment.md`. |
 | `src/algo/` | The 32 FM algorithm definitions plus SVG rendering and IM-index math. |
 | `src/types/` | Domain TypeScript types (`patch`, `adsr`, `lfo`, `modulation`, `waveform`, …). |
 | `src/theme/` | Dark/light themes, global styles, fonts, layout widths, theme store/toggle. |
@@ -147,11 +147,10 @@ presets written by older firmware builds still resolve.
 connection and selected engine (`visibleTabsFor` is a pure, tested helper).
 Rules: the Preenfm3 console tab is always shown; disconnected states show only
 that tab; MIDI mode assumes `PFM3`; Tools is MIDI-only; the SD card
-tab (id `banks`) is console-only (shown second, right after the console,
-whenever the console is connected). To add an engine, add an `EngineId` and an
-`ENGINE_TABS` entry; to
-add a tab, add it to `TAB_ORDER`, `TAB_META`, and the relevant `ENGINE_TABS`
-arrays, then render it in `App.tsx`.
+tab (id `banks`) is console-only and is pinned to the right of the bar, next to
+the hamburger menu (`TabMeta.alignRight`). To add an engine, add an `EngineId`
+and an `ENGINE_TABS` entry; to add a tab, add it to `TAB_ORDER`, `TAB_META`, and
+the relevant `ENGINE_TABS` arrays, then render it in `App.tsx`.
 
 ---
 
@@ -219,7 +218,7 @@ arrays, then render it in `App.tsx`.
 | `mutation/PatchSlot` | `mutation/PatchSlot.tsx` | A parent slot: load `.patch`, pull from hardware, clear. |
 | `PreenSpectrogram` | `PreenSpectrogram.tsx` | Microphone spectrogram (FFT + Magma colormap) and audio band feed. |
 | `FlashFirmwareModal` | `screens/console/FlashFirmwareModal.tsx` | Firmware update over the console: image from disk or the newest `bin/` image, uploaded to the SD card, then `firmware flash`. |
-| `UpgradeV1V2Modal` | `UpgradeV1V2Modal.tsx` | V1→V2 instructions (new bootloader via DFU, new firmware from the SD card) plus a download link for the newest `bin/` image. The application cannot be flashed over DFU: the H743 ROM bootloader of some revisions cannot write flash bank 2 (`0x08100000`). |
+| `UpgradeV1V2Modal` | `UpgradeV1V2Modal.tsx` | V1→V2 upgrade: over DFU, writes the newest bootloader (`0x08000000`) then the minimal firmware (`0x08020000`) in one session, both inside flash bank 1. The real firmware is then flashed from the console, because some H743 ROM bootloaders cannot write bank 2 (`0x08100000`) and the 1.2 MB image crosses it. |
 | `FlashBootloaderModal` | `FlashBootloaderModal.tsx` | Bootloader replacement over DFU at `0x08000000`. |
 | (`flashChrome`, `flashState`) | `flash/` | Presentational shell (overlay, step list, progress, buttons) and step-status helpers shared by the flash dialogs. |
 
@@ -291,7 +290,8 @@ transport → codec `decode` → `IncomingEvent` → store/UI.
 | `useSerialPatchSync.ts` | Applies `E` events and reloads a `dump` on connect/timbre change. |
 | `useConsolePresets.ts` | Preset list for the console header. |
 | `dfuse.ts` | Minimal DfuSe client over WebUSB (erase/write the STM32H7 internal flash). |
-| `dfuFlash.ts` | `flashImageOverDfu(bin, address)`: erase/write/reboot sequence shared by the two DFU flashes. |
+| `dfuFlash.ts` | `flashImagesOverDfu(images[])`: one DFU session that erases/writes each `{address, data}` then reboots; shared by the bootloader flash and the V1→V2 upgrade. |
+| `dfuUpgrade.ts` | `upgradeV1ToV2({bootloader, firmware})`: bootloader at `0x08000000` + minimal firmware at `0x08020000`, with a guard refusing any image that would cross `0x08100000`. |
 | `bootloaderFlash.ts` | Bootloader image at `0x08000000` (128 KB cap) + validators. |
 | `firmwareFlash.ts` | Firmware upload to the SD card and `firmware flash` over the console (V2 bootloaders). |
 | `ByteQueue.ts`, `wavImport.ts`, `waveOps.ts`, `envOps.ts`, `fft.ts` | Buffering, WAV import, waveform/envelope ops, FFT for the user-curve editor. |
@@ -322,7 +322,7 @@ not implemented).
 | Add a parameter sent to the synth | `synth/types.ts` (`SynthCommand`) → `synth/SynthClient.ts` setter → backend encoder (`midi/nrpn/encode.ts` and/or `serial/SerialSynthClient.ts`). See `src/midi/README.md`. |
 | Change the MIDI protocol mapping | `midi/nrpn/*`, `midi/transport/webMidi.ts`, `params/preenFmConstants.ts`. |
 | Change the console protocol | `serial/SerialSynthClient.ts`, `serial/Preenfm3Serial.ts`, `serial/pfm3Params.ts`. |
-| Change a DFU flash (address, size) | `serial/dfuFlash.ts`, `serial/bootloaderFlash.ts`. |
+| Change a DFU flash (address, size) | `serial/dfuFlash.ts`, `serial/bootloaderFlash.ts`, `serial/dfuUpgrade.ts`. |
 | Add a backend | Implement `ProtocolCodec` + `BaseSynthClient`, register it, flip `config.ts`. See `doc/adding_a_protocol.md`. |
 | Change the patch binary/file format | `preenfm/flashPatch.ts`, `preenfm/patchHelpers.ts` (the 1024-byte layout is documented in the `flashPatch.ts` header). |
 | Change FM algorithms / graph | `algo/`. |

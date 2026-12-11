@@ -421,7 +421,6 @@ export function Preenfm3Console() {
     loadPresets,
     takeScreenshot,
     clearLog,
-    setLogAll,
     pollMeters,
     clearMeters,
     dumpTarget,
@@ -640,15 +639,9 @@ export function Preenfm3Console() {
             <Button onClick={() => setSdBenchOpen(true)} disabled={disabled}>
               SD benchmark
             </Button>
-            <AutoLabel style={{ marginLeft: 'auto' }}>
-              <input
-                type="checkbox"
-                checked={state.logAll}
-                onChange={(e) => setLogAll(e.target.checked)}
-              />
-              Log all
-            </AutoLabel>
-            <Button onClick={clearLog}>Clear</Button>
+            <Button style={{ marginLeft: 'auto' }} onClick={clearLog}>
+              Clear
+            </Button>
           </Bar>
 
           <LogBox onMouseDown={handleLogMouseDown}>

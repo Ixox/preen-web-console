@@ -20,7 +20,6 @@ export interface Preenfm3SerialState {
   presets: PresetEntry[];
   screenshot: ScreenshotData | null;
   meters: MeterReading[];
-  logAll: boolean;
 }
 
 const MAX_LOG = 2000;
@@ -33,7 +32,6 @@ export interface UsePreenfm3Serial {
   loadPresets: (cmd?: string, echo?: boolean) => Promise<void>;
   takeScreenshot: (compressed?: boolean) => Promise<void>;
   clearLog: () => void;
-  setLogAll: (value: boolean) => void;
   pollMeters: () => Promise<void>;
   clearMeters: () => void;
   dumpUserTable: (target: number) => Promise<UserTableDump>;
@@ -59,7 +57,6 @@ export function usePreenfm3Serial(): UsePreenfm3Serial {
   const [presets, setPresets] = useState<PresetEntry[]>(snapshot.presets);
   const [screenshot, setScreenshot] = useState<ScreenshotData | null>(snapshot.screenshot);
   const [meters, setMeters] = useState<MeterReading[]>(snapshot.meters);
-  const [logAll, setLogAllState] = useState(snapshot.logAll);
 
   useEffect(() => {
     const offLog = client.on('log', (entry) => {
@@ -79,7 +76,6 @@ export function usePreenfm3Serial(): UsePreenfm3Serial {
     const offPresets = client.on('presets', setPresets);
     const offShot = client.on('screenshot', setScreenshot);
     const offMeters = client.on('meters', setMeters);
-    const offLogAll = client.on('logAll', setLogAllState);
     return () => {
       offLog();
       offConn();
@@ -89,7 +85,6 @@ export function usePreenfm3Serial(): UsePreenfm3Serial {
       offPresets();
       offShot();
       offMeters();
-      offLogAll();
     };
   }, [client]);
 
@@ -131,14 +126,6 @@ export function usePreenfm3Serial(): UsePreenfm3Serial {
     client.clearLog();
     setLog([]);
   }, [client]);
-
-  const setLogAll = useCallback(
-    (value: boolean) => {
-      client.setLogAll(value);
-      setLogAllState(value);
-    },
-    [client],
-  );
 
   const pollMeters = useCallback(async () => {
     await client.pollMeters();
@@ -182,7 +169,6 @@ export function usePreenfm3Serial(): UsePreenfm3Serial {
       presets,
       screenshot,
       meters,
-      logAll,
     },
     connect,
     disconnect,
@@ -190,7 +176,6 @@ export function usePreenfm3Serial(): UsePreenfm3Serial {
     loadPresets,
     takeScreenshot,
     clearLog,
-    setLogAll,
     pollMeters,
     clearMeters,
     dumpUserTable,

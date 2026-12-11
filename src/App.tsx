@@ -178,7 +178,12 @@ const Nav = styled.nav<{ $maxWidth: number }>`
     gap: 0.5rem;
     align-items: end;
   }
-  
+
+  /* Right-aligned tabs (SD card) sit next to the hamburger menu. */
+  .nav-tabs--right {
+    margin: 0 0.5rem;
+  }
+
   .nav-right {
     display: flex;
     align-items: flex-end;
@@ -282,6 +287,8 @@ export default function App() {
   const currentPreset = presets.find((p) => Number(p.num) === selectedTimbre);
   const visibleTabs = useVisibleTabs();
   const visibleTabIds = visibleTabs.map((tab) => tab.id);
+  const leftTabs = visibleTabs.filter((tab) => !tab.alignRight);
+  const rightTabs = visibleTabs.filter((tab) => tab.alignRight);
 
   useEffect(() => {
     if (!visibleTabs.some((tab) => tab.id === currentScreen)) {
@@ -329,7 +336,7 @@ export default function App() {
         <NavWrapper>
         <Nav $maxWidth={contentWidth}>
           <div className="nav-tabs">
-            {visibleTabs.map((tab) => (
+            {leftTabs.map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setCurrentScreen(tab.id)}
@@ -386,6 +393,19 @@ export default function App() {
                   </QuickMidiButton>
                 </MidiQuickButtons>
               </>
+            )}
+            {rightTabs.length > 0 && (
+              <div className="nav-tabs nav-tabs--right">
+                {rightTabs.map((tab) => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setCurrentScreen(tab.id)}
+                    className={currentScreen === tab.id ? 'active' : ''}
+                  >
+                    {t(tab.labelKey)}
+                  </button>
+                ))}
+              </div>
             )}
             <HamburgerMenu />
           </div>

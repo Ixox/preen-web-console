@@ -24,6 +24,8 @@ export interface TabMeta {
   midiOnly?: boolean;
   /** Only available in console mode once connected (hidden in MIDI mode). */
   consoleOnly?: boolean;
+  /** Rendered on the right of the bar, next to the hamburger menu. */
+  alignRight?: boolean;
   /** Uses the starfield "plunge" movement. */
   plunge?: boolean;
   /** Stays mounted across tab switches to preserve state. */
@@ -34,10 +36,10 @@ export interface TabMeta {
 export const TAB_ORDER: AppScreen[] = [
   'preenfm3',
   'banks',
-  'user',
   'patch',
   'modulations',
   'arp',
+  'user',
   'samples',
   'rompler',
   'tools',
@@ -45,7 +47,7 @@ export const TAB_ORDER: AppScreen[] = [
 
 export const TAB_META: Record<AppScreen, TabMeta> = {
   preenfm3: { id: 'preenfm3', labelKey: 'nav.preenfm3', always: true },
-  banks: { id: 'banks', labelKey: 'nav.banks', consoleOnly: true },
+  banks: { id: 'banks', labelKey: 'nav.banks', consoleOnly: true, alignRight: true },
   user: { id: 'user', labelKey: 'nav.user' },
   patch: { id: 'patch', labelKey: 'nav.patch', plunge: true },
   modulations: { id: 'modulations', labelKey: 'nav.modulations', plunge: true },
@@ -63,7 +65,7 @@ export const TAB_META: Record<AppScreen, TabMeta> = {
  * `TAB_META`, then referencing it in the relevant engine arrays.
  */
 export const ENGINE_TABS: Record<EngineId, AppScreen[]> = {
-  PFM3: ['user', 'patch', 'modulations', 'arp'],
+  PFM3: ['patch', 'modulations', 'arp', 'user'],
   SAMP: ['samples', 'rompler'],
 };
 
