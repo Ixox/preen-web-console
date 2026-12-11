@@ -3,7 +3,7 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 
-import { readFileSync, readdirSync, existsSync, createReadStream } from 'fs';
+import { readFileSync, readdirSync, existsSync, createReadStream, statSync } from 'fs';
 import { fileURLToPath } from 'url';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
@@ -32,6 +32,18 @@ function firmwareBin(): Plugin {
       .map((entry) => entry.name);
   };
 
+  /** Same shape as nginx `autoindex_format json`, date included. */
+  const listing = () =>
+    binFiles().map((name) => {
+      let mtime: string | null = null;
+      try {
+        mtime = statSync(`${dir}/${name}`).mtime.toUTCString();
+      } catch {
+        /* ignore */
+      }
+      return { name, type: 'file', mtime };
+    });
+
   const handler = (
     req: IncomingMessage,
     res: ServerResponse,
@@ -43,7 +55,7 @@ function firmwareBin(): Plugin {
     if (url === base || url === base.slice(0, -1)) {
       res.setHeader('Content-Type', 'application/json');
       res.setHeader('Cache-Control', 'no-cache');
-      res.end(JSON.stringify(binFiles().map((name) => ({ name, type: 'file' }))));
+      res.end(JSON.stringify(listing()));
       return;
     }
 

@@ -21,6 +21,7 @@ See `doc/architecture.md` for the structure and where code lives.
   looks like it was meant for the firmware session and ask the user to confirm
   before touching anything.
 - Same for other repos and paths outside this one.
+- The user often writes message for the wrong AI agent. You only work in the web console. In case of a message about the firmware, reply "Wrong agent, web console only here"
 
 ## Working style
 

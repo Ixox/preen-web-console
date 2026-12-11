@@ -7,7 +7,8 @@ import { ArpFilterEditor } from './screens/ArpFilterEditor';
 import { EffectsEditor } from './screens/EffectsEditor';
 import { RomplerEditor } from './screens/RomplerEditor';
 import { ManageSamples } from './screens/ManageSamples';
-import { SdCardScreen } from './screens/SdCardScreen';
+import { SD_CARD_PANEL_WIDTH, SdCardScreen } from './screens/SdCardScreen';
+import { SDBenchmarkModal } from './screens/console/SDBenchmarkModal';
 import { PreenTools } from './screens/PreenTools';
 
 import { MidiMenu } from './midi/ui/MidiMenu';
@@ -16,6 +17,7 @@ import { HamburgerMenu } from './components/HamburgerMenu';
 import { StarfieldCanvas } from './components/StarfieldCanvas';
 import { useThemeStore } from './theme/themeStore';
 import { GlobalStyles } from './theme/GlobalStyles';
+import { controlButton } from './theme/controls';
 import { useMidiActions } from './midi/useMidiActions';
 import { useLiveMidiListener } from './midi/liveMidiListener';
 import { useCapabilityQuery } from './synth/useSynthCapabilities';
@@ -265,6 +267,27 @@ const ConsoleInfo = styled.div`
   }
 `;
 
+/** The SD card screen, kept at its own width so the tool button can sit beside it. */
+const SdLayout = styled.div`
+  flex: 0 1 ${SD_CARD_PANEL_WIDTH}px;
+  min-width: 0;
+`;
+
+/** Row hosting the SD card screen with its tool button on the right. */
+const SdRow = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 12px;
+`;
+
+const SdToolButton = styled.button`
+  ${controlButton}
+  flex: 0 0 auto;
+  white-space: nowrap;
+`;
+
 const Main = styled.main<{ $maxWidth: number }>`
   padding: 8px 0 0 0;
   margin: 0 auto;
@@ -275,6 +298,7 @@ const Main = styled.main<{ $maxWidth: number }>`
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<AppScreen>('preenfm3');
   const [showCCTester, setShowCCTester] = useState(false);
+  const [sdBenchOpen, setSdBenchOpen] = useState(false);
   const { t } = useTranslation();
   const { theme } = useThemeStore();
   const { sendPatch, receivePatch, isReceiving, isSending, midi } = useMidiActions(USE_MIDI_DEVICE);
@@ -414,7 +438,16 @@ export default function App() {
 
         <Main $maxWidth={contentWidth}>
           {currentScreen === 'preenfm3' && <Preenfm3Console />}
-          {currentScreen === 'banks' && <SdCardScreen />}
+          {currentScreen === 'banks' && (
+            <SdRow>
+              <SdLayout>
+                <SdCardScreen />
+              </SdLayout>
+              <SdToolButton type="button" onClick={() => setSdBenchOpen(true)}>
+                {t('sdcard.benchmark')}
+              </SdToolButton>
+            </SdRow>
+          )}
           {currentScreen === 'user' && <UserCurves />}
           {currentScreen === 'patch' && <PatchEditor />}
           {currentScreen === 'modulations' && <ModulationsEditor />}
@@ -429,6 +462,7 @@ export default function App() {
         </Main>
         
         {showCCTester && <MidiCCTester onClose={() => setShowCCTester(false)} />}
+        {sdBenchOpen && <SDBenchmarkModal onClose={() => setSdBenchOpen(false)} />}
       </AppContainer>
     </ThemeProvider>
   );

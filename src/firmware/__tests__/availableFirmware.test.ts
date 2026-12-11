@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatFirmwareDate,
+  formatFirmwareLabel,
   formatFirmwareVersion,
+  parseFirmwareEntries,
   parseBootloaderFile,
   parseFirmwareFile,
   parseFirmwareListing,
@@ -112,5 +115,53 @@ describe('parseFirmwareListing', () => {
     expect(parseFirmwareListing(null)).toEqual([]);
     expect(parseFirmwareListing({ name: 'x' })).toEqual([]);
     expect(parseFirmwareListing([null, 42, { size: 1 }])).toEqual([]);
+  });
+});
+
+describe('parseFirmwareEntries', () => {
+  it('keeps the nginx modification date', () => {
+    expect(
+      parseFirmwareEntries([
+        { name: 'p3_1_99.bin', type: 'file', mtime: 'Sat, 12 Dec 2026 10:00:00 GMT' },
+      ]),
+    ).toEqual([{ name: 'p3_1_99.bin', mtime: Date.parse('Sat, 12 Dec 2026 10:00:00 GMT') }]);
+  });
+
+  it('reports a missing or unparsable date as null', () => {
+    expect(parseFirmwareEntries(['p3_1_99.bin'])).toEqual([
+      { name: 'p3_1_99.bin', mtime: null },
+    ]);
+    expect(parseFirmwareEntries([{ name: 'a.bin', mtime: 'nope' }])).toEqual([
+      { name: 'a.bin', mtime: null },
+    ]);
+  });
+});
+
+describe('formatFirmwareDate', () => {
+  const mtime = Date.UTC(2026, 11, 12, 10, 0, 0);
+
+  it('renders a localised long date', () => {
+    expect(formatFirmwareDate(mtime, 'fr')).toBe('12 décembre 2026');
+    expect(formatFirmwareDate(mtime, 'en')).toBe('December 12, 2026');
+  });
+
+  it('returns null without a date', () => {
+    expect(formatFirmwareDate(null, 'en')).toBeNull();
+    expect(formatFirmwareDate(undefined, 'en')).toBeNull();
+  });
+});
+
+describe('formatFirmwareLabel', () => {
+  it('appends the date in parentheses', () => {
+    expect(
+      formatFirmwareLabel(
+        { file: 'p3_1_99.bin', major: 1, minor: 99, mtime: Date.UTC(2026, 11, 12, 10) },
+        'fr',
+      ),
+    ).toBe('1.99 (12 décembre 2026)');
+  });
+
+  it('falls back to the bare version without a date', () => {
+    expect(formatFirmwareLabel({ file: 'p3_1_99.bin', major: 1, minor: 99 }, 'fr')).toBe('1.99');
   });
 });

@@ -496,6 +496,7 @@
     "tabFirmware": "Firmware",
     "tabDx7": "DX7 Sysex",
     "tabScala": "Scala",
+    "benchmark": "Benchmark SD",
     "push": "Push",
     "pull": "Pull",
     "rename": "Renommer",

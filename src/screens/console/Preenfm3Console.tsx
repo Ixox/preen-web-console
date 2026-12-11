@@ -7,7 +7,6 @@ import { useSynthStore } from '../../stores/synthStore';
 import { useUIStore } from '../../stores/uiStore';
 import { FlashFirmwareModal } from './FlashFirmwareModal';
 import { FirmwareDumpModal } from './FirmwareDumpModal';
-import { SDBenchmarkModal } from './SDBenchmarkModal';
 
 const SHOT_W = 240;
 const SHOT_H = 320;
@@ -433,7 +432,6 @@ export function Preenfm3Console() {
   const historyDraftRef = useRef('');
   const [flashOpen, setFlashOpen] = useState(false);
   const [dumpOpen, setDumpOpen] = useState(false);
-  const [sdBenchOpen, setSdBenchOpen] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const refocusRef = useRef(false);
@@ -636,9 +634,6 @@ export function Preenfm3Console() {
             <Button onClick={() => setDumpOpen(true)} disabled={disabled}>
               Firmware dump
             </Button>
-            <Button onClick={() => setSdBenchOpen(true)} disabled={disabled}>
-              SD benchmark
-            </Button>
             <Button style={{ marginLeft: 'auto' }} onClick={clearLog}>
               Clear
             </Button>
@@ -724,7 +719,6 @@ export function Preenfm3Console() {
 
       {flashOpen && <FlashFirmwareModal onClose={() => setFlashOpen(false)} />}
       {dumpOpen && <FirmwareDumpModal onClose={() => setDumpOpen(false)} />}
-      {sdBenchOpen && <SDBenchmarkModal onClose={() => setSdBenchOpen(false)} />}
     </Page>
   );
 }

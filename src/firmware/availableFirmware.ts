@@ -12,6 +12,8 @@ export interface AvailableFirmware {
   file: string;
   major: number;
   minor: number;
+  /** Last modification time of the file, in epoch milliseconds. */
+  mtime?: number | null;
 }
 
 const FIRMWARE_FILE_RE = /^p3_(\d+)_(\d+)\.bin$/i;
@@ -63,28 +65,65 @@ export function formatFirmwareVersion(fw: AvailableFirmware): string {
   return `${fw.major}.${fw.minor}`;
 }
 
+/** Localised date of the image ("12 décembre 2026"), or null when unknown. */
+export function formatFirmwareDate(
+  mtime: number | null | undefined,
+  locale: string,
+): string | null {
+  if (!mtime || !Number.isFinite(mtime)) return null;
+  try {
+    return new Intl.DateTimeFormat(locale, {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    }).format(new Date(mtime));
+  } catch {
+    return new Date(mtime).toISOString().slice(0, 10);
+  }
+}
+
+/** Version plus its date when known: "1.99 (12 décembre 2026)". */
+export function formatFirmwareLabel(fw: AvailableFirmware, locale: string): string {
+  const version = formatFirmwareVersion(fw);
+  const date = formatFirmwareDate(fw.mtime, locale);
+  return date ? `${version} (${date})` : version;
+}
+
 interface AutoindexEntry {
   name?: unknown;
   type?: unknown;
+  mtime?: unknown;
+}
+
+export interface FirmwareListingEntry {
+  name: string;
+  /** Epoch milliseconds, null when the listing carries no usable date. */
+  mtime: number | null;
 }
 
 /**
- * Accepts what nginx `autoindex_format json` returns (`[{ name, type, … }]`)
+ * Accepts what nginx `autoindex_format json` returns (`[{ name, type, mtime }]`)
  * as well as a plain array of names.
  */
-export function parseFirmwareListing(data: unknown): string[] {
+export function parseFirmwareEntries(data: unknown): FirmwareListingEntry[] {
   if (!Array.isArray(data)) return [];
-  const names: string[] = [];
+  const entries: FirmwareListingEntry[] = [];
   for (const entry of data) {
     if (typeof entry === 'string') {
-      names.push(entry);
+      entries.push({ name: entry, mtime: null });
       continue;
     }
     if (!entry || typeof entry !== 'object') continue;
-    const { name, type } = entry as AutoindexEntry;
+    const { name, type, mtime } = entry as AutoindexEntry;
     if (typeof name !== 'string') continue;
     if (type !== undefined && type !== 'file') continue;
-    names.push(name);
+    const parsed = typeof mtime === 'string' ? Date.parse(mtime) : NaN;
+    entries.push({ name, mtime: Number.isFinite(parsed) ? parsed : null });
   }
-  return names;
+  return entries;
+}
+
+/** File names only, from {@link parseFirmwareEntries}. */
+export function parseFirmwareListing(data: unknown): string[] {
+  return parseFirmwareEntries(data).map((entry) => entry.name);
 }

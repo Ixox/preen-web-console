@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { getPreenfm3Serial } from '../../serial/Preenfm3Serial';
 import { startFirmwareFlash, uploadFirmware } from '../../serial/firmwareFlash';
-import { type AvailableFirmware, formatFirmwareVersion } from '../../firmware/availableFirmware';
+import { type AvailableFirmware, formatFirmwareLabel } from '../../firmware/availableFirmware';
 import { fetchFirmwareBytes, loadLatestFirmware } from '../../firmware/firmwareFiles';
 import {
   Actions,
@@ -39,7 +39,7 @@ const STEPS: { key: StepKey; labelKey: string }[] = [
 const PHASE_INDEX: Record<Phase, number> = { file: 0, uploading: 1, ready: 2, flashing: 2, done: 3 };
 
 export function FlashFirmwareModal({ onClose }: { onClose: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [phase, setPhase] = useState<Phase>('file');
   const [file, setFile] = useState<{ name: string; size: number } | null>(null);
@@ -270,7 +270,7 @@ export function FlashFirmwareModal({ onClose }: { onClose: () => void }) {
               </Button>
               {bundled ? (
                 <Button type="button" onClick={() => void selectBundled()}>
-                  {t('firmwareFlash.bundled', { version: formatFirmwareVersion(bundled) })}
+                  {t('firmwareFlash.bundled', { version: formatFirmwareLabel(bundled, i18n.language) })}
                 </Button>
               ) : null}
             </>

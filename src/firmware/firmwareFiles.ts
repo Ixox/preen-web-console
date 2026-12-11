@@ -1,6 +1,7 @@
 import {
   type AvailableFirmware,
-  parseFirmwareListing,
+  type FirmwareListingEntry,
+  parseFirmwareEntries,
   pickLatestBootloader,
   pickLatestFirmware,
 } from './availableFirmware';
@@ -15,25 +16,48 @@ function firmwareDirUrl(): string {
   return `${import.meta.env.BASE_URL}${FIRMWARE_DIR}/`;
 }
 
-/** Names of the `.bin` files currently served from `bin/`, empty on failure. */
-export async function listFirmwareFiles(): Promise<string[]> {
+/** Files currently served from `bin/` with their date, empty on failure. */
+export async function listFirmwareEntries(): Promise<FirmwareListingEntry[]> {
   try {
     const res = await fetch(firmwareDirUrl(), { cache: 'no-cache' });
     if (!res.ok) return [];
-    return parseFirmwareListing(await res.json());
+    return parseFirmwareEntries(await res.json());
   } catch {
     return [];
   }
 }
 
+/** Names of the `.bin` files currently served from `bin/`, empty on failure. */
+export async function listFirmwareFiles(): Promise<string[]> {
+  return (await listFirmwareEntries()).map((entry) => entry.name);
+}
+
+/** Attach the listing date to the picked image, for the button label. */
+function withMtime(
+  fw: AvailableFirmware | null,
+  entries: readonly FirmwareListingEntry[],
+): AvailableFirmware | null {
+  if (!fw) return null;
+  const match = entries.find((entry) => entry.name === fw.file);
+  return { ...fw, mtime: match?.mtime ?? null };
+}
+
 /** Highest firmware version available in `bin/`, or null when there is none. */
 export async function loadLatestFirmware(): Promise<AvailableFirmware | null> {
-  return pickLatestFirmware(await listFirmwareFiles());
+  const entries = await listFirmwareEntries();
+  return withMtime(
+    pickLatestFirmware(entries.map((entry) => entry.name)),
+    entries,
+  );
 }
 
 /** Highest bootloader version available in `bin/`, or null when there is none. */
 export async function loadLatestBootloader(): Promise<AvailableFirmware | null> {
-  return pickLatestBootloader(await listFirmwareFiles());
+  const entries = await listFirmwareEntries();
+  return withMtime(
+    pickLatestBootloader(entries.map((entry) => entry.name)),
+    entries,
+  );
 }
 
 export async function fetchFirmwareBytes(fw: AvailableFirmware): Promise<Uint8Array> {
@@ -57,7 +81,7 @@ export type UpgradeSources =
  */
 export async function loadUpgradeSources(): Promise<UpgradeSources> {
   const missing: string[] = [];
-  const latest = pickLatestBootloader(await listFirmwareFiles());
+  const latest = await loadLatestBootloader();
 
   let bootloader: Uint8Array | null = null;
   if (!latest) {

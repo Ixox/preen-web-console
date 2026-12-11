@@ -7,7 +7,7 @@ import {
 } from '../serial/bootloaderFlash';
 import { isWebUsbSupported, requestDfuDevice } from '../serial/dfuse';
 import type { USBDevice } from '../serial/webUsb';
-import { type AvailableFirmware, formatFirmwareVersion } from '../firmware/availableFirmware';
+import { type AvailableFirmware, formatFirmwareLabel } from '../firmware/availableFirmware';
 import { fetchFirmwareBytes, loadLatestBootloader } from '../firmware/firmwareFiles';
 import {
   Actions,
@@ -41,7 +41,7 @@ const STEPS: { key: StepKey; labelKey: string }[] = [
 const PHASE_INDEX: Record<Phase, number> = { file: 0, dfu: 1, flash: 2, done: 3 };
 
 export function FlashBootloaderModal({ onClose }: { onClose: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [phase, setPhase] = useState<Phase>('file');
   const [file, setFile] = useState<{ name: string; size: number } | null>(null);
@@ -275,7 +275,7 @@ export function FlashBootloaderModal({ onClose }: { onClose: () => void }) {
               </Button>
               {bundled ? (
                 <Button type="button" onClick={() => void selectBundled()}>
-                  {t('bootloaderFlash.bundled', { version: formatFirmwareVersion(bundled) })}
+                  {t('bootloaderFlash.bundled', { version: formatFirmwareLabel(bundled, i18n.language) })}
                 </Button>
               ) : null}
             </>
