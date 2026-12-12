@@ -1,12 +1,16 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import styled from 'styled-components';
-import { getPreenfm3Serial, TransferCancelledError } from '../../serial/Preenfm3Serial';
-import { crc32Hex } from '../../utils/crc32';
+import { getPreenfm3Serial } from '../../serial/Preenfm3Serial';
+import {
+  applySdBenchEvent,
+  emptySdBenchSummary,
+  parseSdBenchLine,
+  type SdBenchProgress,
+  type SdBenchSummary,
+} from './sdBench';
 
-/** Benchmark payload: 3 MB. */
-export const SD_BENCHMARK_BYTES = 3 * 1024 * 1024;
-/** Remote file used for the benchmark (deleted afterwards). */
-export const SD_BENCHMARK_PATH = '0:/dummy.bin';
+const GREEN = '#37b24d';
+const RED = '#ff7f7f';
 
 const Overlay = styled.div`
   position: fixed;
@@ -19,7 +23,7 @@ const Overlay = styled.div`
 `;
 
 const Modal = styled.div`
-  width: min(460px, 92vw);
+  width: min(520px, 92vw);
   display: flex;
   flex-direction: column;
   background: ${(p) => p.theme.colors.panel};
@@ -48,6 +52,23 @@ const Body = styled.div`
   font-size: 0.85rem;
 `;
 
+const IntroText = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: ${(p) => p.theme.colors.textMuted};
+
+  p {
+    margin: 0;
+  }
+
+  strong {
+    color: ${(p) => p.theme.colors.text};
+  }
+`;
+
 const PhaseLine = styled.div`
   display: flex;
   align-items: baseline;
@@ -62,6 +83,8 @@ const PhaseLabel = styled.span`
 const Speed = styled.span`
   color: ${(p) => p.theme.colors.primary};
   font-variant-numeric: tabular-nums;
+  font-size: 1rem;
+  font-weight: 600;
 `;
 
 const ProgressTrack = styled.div`
@@ -87,6 +110,22 @@ const Percent = styled.div`
   font-variant-numeric: tabular-nums;
 `;
 
+const Tail = styled.pre`
+  margin: 0;
+  max-height: 132px;
+  overflow: hidden;
+  padding: 8px 10px;
+  background: #000;
+  border: 1px solid ${(p) => p.theme.colors.border};
+  border-radius: 6px;
+  font-family: var(--app-font-digit);
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: #d7e0ea;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+`;
+
 const ResultBox = styled.div`
   display: flex;
   flex-direction: column;
@@ -110,31 +149,9 @@ const ResultValue = styled.span`
   font-variant-numeric: tabular-nums;
 `;
 
-const Hint = styled.div`
-  font-size: 0.8rem;
-  color: ${(p) => p.theme.colors.textMuted};
-`;
-
-const IntroText = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  font-size: 0.9rem;
-  line-height: 1.5;
-  color: ${(p) => p.theme.colors.textMuted};
-
-  p {
-    margin: 0;
-  }
-
-  strong {
-    color: ${(p) => p.theme.colors.text};
-  }
-`;
-
 const StatusLine = styled.div<{ $ok: boolean }>`
   font-size: 0.82rem;
-  color: ${(p) => (p.$ok ? '#37b24d' : '#ff7f7f')};
+  color: ${(p) => (p.$ok ? GREEN : RED)};
 `;
 
 const Actions = styled.div`
@@ -165,149 +182,63 @@ const Button = styled.button`
   }
 `;
 
-type Phase = 'intro' | 'writing' | 'reading' | 'deleting' | 'done' | 'error';
+type Phase = 'intro' | 'running' | 'done' | 'error';
 
-interface TransferResult {
-  writeBytesPerSec: number;
-  readBytesPerSec: number;
-  deleteError: string | null;
-  sentCrc: string;
-  receivedCrc: string;
-  crcOk: boolean;
-}
+/** How many raw lines the live tail keeps. */
+const TAIL_LINES = 8;
 
-const PHASE_LABEL: Record<Phase, string> = {
-  intro: 'Ready to benchmark',
-  writing: 'Writing 3 MB to SD card…',
-  reading: 'Reading 3 MB back from SD card…',
-  deleting: 'Deleting 0:/dummy.bin…',
-  done: 'Benchmark complete',
-  error: 'Benchmark failed',
-};
-
-function formatSpeed(bytesPerSec: number): string {
-  return `${(bytesPerSec / 1024).toFixed(1)} KB/s`;
-}
-
-/** Build a 3 MB payload of random bytes, using the platform RNG. */
-function makePayload(size: number): Uint8Array {
-  const bytes = new Uint8Array(size);
-  const CHUNK = 65536;
-  for (let offset = 0; offset < size; offset += CHUNK) {
-    const view = bytes.subarray(offset, Math.min(offset + CHUNK, size));
-    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-      crypto.getRandomValues(view);
-    } else {
-      for (let i = 0; i < view.length; i += 1) view[i] = Math.floor(Math.random() * 256);
-    }
-  }
-  return bytes;
+function formatRate(kbPerSec: number): string {
+  return `${Math.round(kbPerSec)} KB/s`;
 }
 
 export function SDBenchmarkModal({ onClose }: { onClose: () => void }) {
   const [phase, setPhase] = useState<Phase>('intro');
-  const [progress, setProgress] = useState({ loaded: 0, total: SD_BENCHMARK_BYTES });
-  const [speed, setSpeed] = useState(0);
-  const [result, setResult] = useState<TransferResult | null>(null);
+  const [progress, setProgress] = useState<SdBenchProgress | null>(null);
+  const [summary, setSummary] = useState<SdBenchSummary>(emptySdBenchSummary);
+  const [tail, setTail] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const runningRef = useRef(false);
 
   const run = useCallback(async () => {
-    const serial = getPreenfm3Serial();
-    const payload = makePayload(SD_BENCHMARK_BYTES);
-    const sentCrc = crc32Hex(payload);
+    if (runningRef.current) return;
+    runningRef.current = true;
+    setPhase('running');
+    setProgress(null);
+    setSummary(emptySdBenchSummary());
+    setTail([]);
+    setError(null);
 
-    // Sliding-window sampling for the live speed readout.
-    let sampleTime = performance.now();
-    let sampleLoaded = 0;
-    let lastUiUpdate = 0;
-
-    const makeProgressHandler =
-      (total: number) =>
-      (loaded: number): void => {
-        const now = performance.now();
-        const dt = now - sampleTime;
-        if (dt >= 200) {
-          const instant = ((loaded - sampleLoaded) * 1000) / dt;
-          sampleLoaded = loaded;
-          sampleTime = now;
-          if (instant >= 0) setSpeed(instant);
-        }
-        if (now - lastUiUpdate >= 100 || loaded >= total) {
-          lastUiUpdate = now;
-          setProgress({ loaded, total });
-        }
-      };
-
-    // Always remove the benchmark file, including after a cancel.
-    const cleanup = async (): Promise<string | null> => {
-      setPhase('deleting');
-      setProgress({ loaded: 0, total: 1 });
-      setSpeed(0);
-      try {
-        await serial.deleteFile(SD_BENCHMARK_PATH);
-        return null;
-      } catch (e) {
-        return (e as Error).message;
-      }
-    };
+    let acc = emptySdBenchSummary();
+    let failed = false;
 
     try {
-      // ── Write ────────────────────────────────────────────────────────────
-      setPhase('writing');
-      setProgress({ loaded: 0, total: payload.length });
-      setSpeed(0);
-      sampleTime = performance.now();
-      sampleLoaded = 0;
-
-      const writeStart = performance.now();
-      await serial.pushFile(
-        SD_BENCHMARK_PATH,
-        payload,
-        makeProgressHandler(payload.length),
-      );
-      const writeElapsed = (performance.now() - writeStart) / 1000;
-      const writeBytesPerSec = writeElapsed > 0 ? payload.length / writeElapsed : 0;
-
-      // ── Read ─────────────────────────────────────────────────────────────
-      setPhase('reading');
-      setProgress({ loaded: 0, total: payload.length });
-      setSpeed(0);
-      sampleTime = performance.now();
-      sampleLoaded = 0;
-
-      const readStart = performance.now();
-      const readBack = await serial.pullFile(
-        SD_BENCHMARK_PATH,
-        makeProgressHandler(payload.length),
-      );
-      const readElapsed = (performance.now() - readStart) / 1000;
-      const readBytesPerSec = readElapsed > 0 ? readBack.length / readElapsed : 0;
-      const receivedCrc = crc32Hex(readBack);
-      const crcOk = receivedCrc === sentCrc;
-
-      // ── Cleanup ──────────────────────────────────────────────────────────
-      const deleteError = await cleanup();
-
-      setResult({ writeBytesPerSec, readBytesPerSec, deleteError, sentCrc, receivedCrc, crcOk });
-      setPhase('done');
+      await getPreenfm3Serial().runStreaming('sdbench', (line) => {
+        setTail((prev) => [...prev, line].slice(-TAIL_LINES));
+        const event = parseSdBenchLine(line);
+        if (!event) return;
+        if (event.kind === 'error') {
+          failed = true;
+          setError(event.message);
+          return;
+        }
+        acc = applySdBenchEvent(acc, event);
+        setSummary(acc);
+        if (event.kind === 'progress') setProgress(event);
+      });
+      setPhase(failed ? 'error' : 'done');
     } catch (e) {
-      if (e instanceof TransferCancelledError) {
-        await cleanup();
-        onClose();
-        return;
-      }
       setError((e as Error).message);
       setPhase('error');
+    } finally {
+      runningRef.current = false;
     }
-  }, [onClose]);
+  }, []);
 
-  const busy = phase === 'writing' || phase === 'reading' || phase === 'deleting';
   const pct =
-    phase === 'deleting'
-      ? 100
-      : progress.total > 0
-        ? Math.min(100, (progress.loaded / progress.total) * 100)
-        : 0;
+    progress && progress.totalKb > 0
+      ? Math.min(100, (progress.doneKb / progress.totalKb) * 100)
+      : 0;
+  const busy = phase === 'running';
 
   return (
     <Overlay onClick={() => !busy && onClose()}>
@@ -320,63 +251,86 @@ export function SDBenchmarkModal({ onClose }: { onClose: () => void }) {
           {phase === 'intro' ? (
             <IntroText>
               <p>
-                This process will write and read a <strong>3 MB</strong> file on your SD card to
-                verify performance through the USB console.
-              </p>
-              <p>
-                You should see around <strong>200 KB/s</strong> writing, and{' '}
-                <strong>750 KB/s</strong> reading.
+                Writes then reads <strong>3 MB</strong> on the SD card and measures the sustained
+                throughput. The firmware does the I/O, so the figure is the card, not the USB
+                link.
               </p>
             </IntroText>
           ) : (
             <>
               <PhaseLine>
-                <PhaseLabel>{PHASE_LABEL[phase]}</PhaseLabel>
-                {busy ? <Speed>{formatSpeed(speed)}</Speed> : null}
+                <PhaseLabel>
+                  {phase === 'running'
+                    ? progress
+                      ? progress.dir === 'write'
+                        ? 'Writing'
+                        : 'Reading'
+                      : 'Starting…'
+                    : phase === 'done'
+                      ? 'Benchmark complete'
+                      : 'Benchmark failed'}
+                </PhaseLabel>
+                {phase === 'running' && progress ? (
+                  <Speed>{formatRate(progress.rateKb)}</Speed>
+                ) : null}
               </PhaseLine>
 
-              <ProgressTrack>
-                <ProgressFill $pct={pct} />
-              </ProgressTrack>
-              <Percent>
-                {phase === 'done'
-                  ? '100 %'
-                  : `${pct.toFixed(0)} % — ${(progress.loaded / (1024 * 1024)).toFixed(1)} / ${(
-                      progress.total /
-                      (1024 * 1024)
-                    ).toFixed(1)} MB`}
-              </Percent>
+              {phase === 'running' ? (
+                <>
+                  <ProgressTrack>
+                    <ProgressFill $pct={pct} />
+                  </ProgressTrack>
+                  <Percent>
+                    {progress
+                      ? `${progress.doneKb} / ${progress.totalKb} KB`
+                      : '—'}
+                  </Percent>
+                  <Tail>{tail.join('\n')}</Tail>
+                </>
+              ) : null}
 
-              {phase === 'done' && result ? (
+              {phase === 'done' ? (
                 <ResultBox>
                   <ResultRow>
-                    <span>Write speed:</span>
-                    <ResultValue>{formatSpeed(result.writeBytesPerSec)}</ResultValue>
-                  </ResultRow>
-                  <ResultRow>
-                    <span>Read speed:</span>
-                    <ResultValue>{formatSpeed(result.readBytesPerSec)}</ResultValue>
-                  </ResultRow>
-                  <ResultRow>
-                    <span>CRC (sent / read):</span>
+                    <span>Write:</span>
                     <ResultValue>
-                      {result.sentCrc} / {result.receivedCrc}
+                      {summary.writeRateKb !== null ? formatRate(summary.writeRateKb) : '—'}
                     </ResultValue>
                   </ResultRow>
-                  <StatusLine $ok={result.crcOk}>
-                    {result.crcOk ? 'CRC verification successful' : 'CRC verification failed'}
-                  </StatusLine>
+                  <ResultRow>
+                    <span>Read:</span>
+                    <ResultValue>
+                      {summary.readRateKb !== null ? formatRate(summary.readRateKb) : '—'}
+                    </ResultValue>
+                  </ResultRow>
+                  {summary.worst ? (
+                    <ResultRow>
+                      <span>Worst chunk:</span>
+                      <ResultValue>
+                        {summary.worst.writeMs} ms write / {summary.worst.readMs} ms read
+                      </ResultValue>
+                    </ResultRow>
+                  ) : null}
+                  {summary.worst ? (
+                    <ResultRow>
+                      <span>Slow chunks:</span>
+                      <ResultValue>
+                        {summary.worst.slowWrite} write / {summary.worst.slowRead} read
+                      </ResultValue>
+                    </ResultRow>
+                  ) : null}
+                  {summary.chunkKb !== null ? (
+                    <ResultRow>
+                      <span>Chunk:</span>
+                      <ResultValue>{summary.chunkKb} KB</ResultValue>
+                    </ResultRow>
+                  ) : null}
+                  {summary.crcOk !== null ? (
+                    <StatusLine $ok={summary.crcOk}>
+                      {summary.crcOk ? 'CRC verification successful' : 'CRC verification failed'}
+                    </StatusLine>
+                  ) : null}
                 </ResultBox>
-              ) : null}
-
-              {phase === 'done' && result?.deleteError ? (
-                <StatusLine $ok={false}>
-                  Could not delete {SD_BENCHMARK_PATH}: {result.deleteError}
-                </StatusLine>
-              ) : null}
-
-              {phase === 'done' && !result?.deleteError ? (
-                <Hint>{SD_BENCHMARK_PATH} deleted.</Hint>
               ) : null}
 
               {phase === 'error' && error ? <StatusLine $ok={false}>{error}</StatusLine> : null}
@@ -394,18 +348,9 @@ export function SDBenchmarkModal({ onClose }: { onClose: () => void }) {
                 Close
               </Button>
             </>
-          ) : phase === 'writing' || phase === 'reading' ? (
-            <Button
-              type="button"
-              onClick={() => {
-                getPreenfm3Serial().requestCancel();
-              }}
-            >
-              Cancel
-            </Button>
           ) : (
             <Button type="button" onClick={onClose} disabled={busy}>
-              {busy ? 'Deleting…' : 'Close'}
+              {busy ? 'Running…' : 'Close'}
             </Button>
           )}
         </Actions>

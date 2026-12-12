@@ -161,6 +161,21 @@ scp p3_1_100.bin p3_boot_1_11.bin p3_firmware_min.bin \
 `p3_<major>_<minor>.bin` feeds the firmware button, `p3_boot_<major>_<minor>.bin`
 the bootloader button; the highest version of each kind wins.
 
+### 5.2 Release announcements (`news/`)
+
+The console prints the three newest announcements on load and lists the older
+ones under the log, where a click prints them too. They are plain Markdown
+files named `announce_DD_MM_YYYY.md`, read from `~/preen-web-console/news/`
+through a read-only bind mount — adding one needs no rebuild:
+
+```sh
+scp news/announce_12_12_2026.md xavier@192.168.1.4:~/preen-web-console/news/
+```
+
+`news/` is not in git (like `bin/`) and is excluded from the Docker build
+context. Jenkins creates the folder before `docker compose up -d` so Docker
+does not create it owned by `root`.
+
 Reloading the page is enough. The container sees the folder through the
 read-only bind mount; nginx serves both the JSON listing (`location = /bin/`,
 `autoindex_format json`) and the files (`location /bin/`, cached one year since
@@ -271,5 +286,6 @@ requires `docker compose pull` before every `up -d`.
 | Old version still served | `Cache-Control` on `index.html` lost, or the reverse proxy caches HTML. |
 | Jenkins clone fails | `GIT_CREDENTIALS` does not match a credential ID, or the repo is private and the credential lacks access. |
 | No **Firmware x.yy** / **Bootloader x.yy** button in a flash modal | `~/preen-web-console/bin` is empty, not mounted, or holds no file named `p3_<major>_<minor>.bin` / `p3_boot_<major>_<minor>.bin`. Check `curl https://<host>/bin/` returns a JSON listing. |
+| No news in the console | `~/preen-web-console/news` is empty or not mounted, or the files are not named `announce_DD_MM_YYYY.md`. Check `curl https://<host>/news/` returns a JSON listing. |
 | *Upgrade V1 to V2* says images are missing | `p3_firmware_min.bin` or a `p3_boot_*.bin` is absent from `~/preen-web-console/bin`. The `Go !` button stays disabled until both are there. |
 | `permission denied` when copying a firmware to `bin/` | The folder was created by Docker as `root`; recreate it: `sudo rm -rf ~/preen-web-console/bin && mkdir ~/preen-web-console/bin`, then `docker compose up -d`. |

@@ -2,12 +2,14 @@ import { ByteQueue } from './ByteQueue';
 import type { SerialPort } from './webSerial';
 import { BUILTIN_WAVE_MAX, isBuiltinWaveTarget } from './wavImport';
 import { debugLog } from '../utils/debug';
+import { parseSdSize, type SdSizeInfo } from '../screens/sdCardHelpers';
 import { describeParam } from './pfm3Params';
 import {
   decodeRawShot,
   decodeRleShot,
   parseDirEntries,
   parseEventLine,
+  readConsoleVersion,
   parseKV,
   parseMeters,
   parseNotificationLine,
@@ -36,7 +38,7 @@ const PREFILTER = [{ usbVendorId: 0x0483, usbProductId: 0x5723 }];
 
 const encoder = new TextEncoder();
 
-export type LogLevel = '' | 'ok' | 'warn' | 'err' | 'debug';
+export type LogLevel = '' | 'ok' | 'warn' | 'err' | 'debug' | 'title';
 export type ConnLevel = 'muted' | 'ok' | 'err';
 
 export interface LogEntry {
@@ -83,6 +85,12 @@ interface PendingEntry {
   resolve: (lines: string[]) => void;
   reject: (err: Error) => void;
   timer: ReturnType<typeof setTimeout> | null;
+  /** Re-arm the timeout on every received line (long running commands). */
+  idleTimeoutMs: number;
+  /** Print each line as it arrives instead of when the command ends. */
+  stream: boolean;
+  /** Delivered every received line, for callers that render their own view. */
+  onLine?: (line: string) => void;
 }
 
 interface ShotEntry {
@@ -237,6 +245,8 @@ export class Preenfm3Serial {
   private connLabel = 'Not connected';
   private connLevel: ConnLevel = 'muted';
   private statusKV: KV[] = [];
+  /** `console version N` reported by `status`, null until the device answers. */
+  private consoleVersion: number | null = null;
   private statsKV: KV[] = [];
   private presetsList: PresetEntry[] = [];
   private screenshotData: ScreenshotData | null = null;
@@ -248,6 +258,10 @@ export class Preenfm3Serial {
 
   get isBusy(): boolean {
     return this.busy;
+  }
+
+  get consoleProtocolVersion(): number | null {
+    return this.consoleVersion;
   }
 
   getSnapshot(): Preenfm3Snapshot {
@@ -293,6 +307,11 @@ export class Preenfm3Serial {
   /** Clear the persisted console log. */
   clearLog(): void {
     this.logEntries = [];
+  }
+
+  /** Append a line that does not come from the device (e.g. the what's new). */
+  logLocal(text: string, level: LogLevel = ''): void {
+    this.log(text, level);
   }
 
   private log(text: string, level: LogLevel = ''): void {
@@ -348,19 +367,34 @@ export class Preenfm3Serial {
     await this.writer.write(encoder.encode(cmd + '\n'));
   }
 
-  private rawCommand(cmd: string, timeoutMs?: number, quiet = false): Promise<string[]> {
+  private rawCommand(
+    cmd: string,
+    timeoutMs?: number,
+    quiet = false,
+    onLine?: (line: string) => void,
+  ): Promise<string[]> {
     return new Promise((resolve, reject) => {
       if (!this.connected) {
         reject(new Error('not connected'));
         return;
       }
-      const entry: PendingEntry = { lines: [], resolve, reject, timer: null };
+      const idle = timeoutMs || 3000;
+      const entry: PendingEntry = {
+        lines: [],
+        resolve,
+        reject,
+        timer: null,
+        idleTimeoutMs: idle,
+        // Interactive commands print as they go; quiet ones stay silent.
+        stream: !quiet,
+        onLine,
+      };
       entry.timer = setTimeout(() => {
         if (this.pending === entry) {
           this.pending = null;
           reject(new Error('timeout'));
         }
-      }, timeoutMs || 3000);
+      }, idle);
       this.pending = entry;
       this.sendLine(cmd, quiet).catch((e: Error) => {
         if (this.pending === entry) this.pending = null;
@@ -368,6 +402,19 @@ export class Preenfm3Serial {
         reject(e);
       });
     });
+  }
+
+  /**
+   * Run a command that reports progress, delivering each line to `onLine` and
+   * keeping the console log untouched (the caller renders its own view).
+   */
+  async runStreaming(cmd: string, onLine: (line: string) => void): Promise<string[]> {
+    this.setBusy(true);
+    try {
+      return await this.withLock(() => this.rawCommand(cmd, undefined, true, onLine));
+    } finally {
+      this.setBusy(false);
+    }
   }
 
   private withLock<T>(fn: () => Promise<T>): Promise<T> {
@@ -388,11 +435,10 @@ export class Preenfm3Serial {
     const key = cmd.trim().toLowerCase();
     try {
       if (!quiet) this.log('pfm3 > ' + cmd);
+      // Lines are already streamed into the log by `dispatchLine`.
       const lines = await this.withLock(() => this.rawCommand(cmd));
       const hasError = lines.some((line) => line.startsWith('ERR '));
-      if (!quiet) {
-        for (const line of lines) this.log(line, line.startsWith('ERR ') ? 'err' : '');
-      } else if (hasError) {
+      if (quiet && hasError) {
         for (const line of lines) this.log(line, 'err');
       }
       if (!hasError) {
@@ -423,14 +469,12 @@ export class Preenfm3Serial {
     this.setBusy(true);
     try {
       if (echo) this.log('pfm3 > ' + cmd);
-      const lines = await this.withLock(() => this.rawCommand(cmd));
+      // Streamed into the log by `dispatchLine` unless `echo` is off.
+      const lines = await this.withLock(() => this.rawCommand(cmd, undefined, !echo));
       const err = lines.find((line) => line.startsWith('ERR '));
       if (err) {
         this.log(err, 'err');
         return;
-      }
-      if (echo) {
-        for (const line of lines) this.log(line);
       }
       this.setPresets(parsePresets(lines));
     } catch (e) {
@@ -439,6 +483,17 @@ export class Preenfm3Serial {
       if (err.message === 'timeout') this.log('Reconnect recommended.', 'warn');
     } finally {
       this.setBusy(false);
+    }
+  }
+
+  /** SD card capacity (`sdsize`), or null when the firmware does not answer. */
+  async sdSize(): Promise<SdSizeInfo | null> {
+    if (!this.connected) return null;
+    try {
+      const lines = await this.withLock(() => this.rawCommand('sdsize', 3000, true));
+      return parseSdSize(lines);
+    } catch {
+      return null;
     }
   }
 
@@ -1351,13 +1406,24 @@ export class Preenfm3Serial {
       return;
     }
     if (this.pending) {
-      this.pending.lines.push(line);
+      const entry = this.pending;
+      entry.lines.push(line);
+      if (entry.stream) this.log(line, line.startsWith('ERR ') ? 'err' : '');
+      entry.onLine?.(line);
       if (line === 'OK' || line.startsWith('ERR ')) {
-        const entry = this.pending;
         this.pending = null;
         if (entry.timer) clearTimeout(entry.timer);
         entry.resolve(entry.lines);
+        return;
       }
+      // A long command that keeps talking must not hit the idle timeout.
+      if (entry.timer) clearTimeout(entry.timer);
+      entry.timer = setTimeout(() => {
+        if (this.pending === entry) {
+          this.pending = null;
+          entry.reject(new Error('timeout'));
+        }
+      }, entry.idleTimeoutMs);
       return;
     }
     // Anything else (acks of fire-and-forget commands such as `s`, stray
@@ -1613,27 +1679,37 @@ export class Preenfm3Serial {
     this.cmdChain = Promise.resolve();
     this.session += 1;
     const sid = this.session;
-    const info = typeof selected.getInfo === 'function' ? selected.getInfo() : {};
-    const ids: string[] = [];
-    if (info.usbVendorId !== undefined) {
-      ids.push('0x' + info.usbVendorId.toString(16).padStart(4, '0'));
-    }
-    if (info.usbProductId !== undefined) {
-      ids.push('0x' + info.usbProductId.toString(16).padStart(4, '0'));
-    }
-    const label = ids.length ? ids.join(':') : 'serial port';
-    this.setConn('Connected ' + label, 'ok');
-    this.log('Connected ' + label, 'ok');
+    this.setConn('Connecting…', 'ok');
 
     this.attachDisconnect();
     void this.readLoop();
     void this.pumpLoop(sid);
     void (async () => {
-      await this.runTextCommand('status', true);
+      const status = await this.runTextCommand('status', true);
+      this.applyConsoleVersion(status);
       await this.runTextCommand('stats', true);
       await this.loadPresets('dump 10');
       await this.takeScreenshot(true, true);
     })();
+  }
+
+  /**
+   * `status` reports `console version N`. Use it for the connection label, so
+   * the header names the device and its protocol instead of the USB ids.
+   * Firmware too old to report it is called out, with a warning level.
+   */
+  private applyConsoleVersion(status: KV[] | void): void {
+    const version = readConsoleVersion(status ?? []);
+    this.consoleVersion = version;
+    if (version === null) {
+      const label = 'Old console version, upgrade your firmware';
+      this.setConn(label, 'err');
+      this.log(label, 'warn');
+      return;
+    }
+    const label = `Connected to preenfm3 console version ${version}`;
+    this.setConn(label, 'ok');
+    this.log(label, 'ok');
   }
 
   private attachDisconnect(): void {
@@ -1727,6 +1803,7 @@ export class Preenfm3Serial {
     this.screenshotData = null;
     this.statusKV = [];
     this.emit('status', []);
+    this.consoleVersion = null;
     this.statsKV = [];
     this.emit('stats', []);
     if (this.detachDisconnect) {

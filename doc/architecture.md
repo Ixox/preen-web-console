@@ -88,6 +88,7 @@ editor is a view over the current patch.
 | `src/types/` | Domain TypeScript types (`patch`, `adsr`, `lfo`, `modulation`, `waveform`, …). |
 | `src/theme/` | Dark/light themes, global styles, fonts, layout widths, theme store/toggle. |
 | `src/utils/` | Pure helpers: genetic algorithm, envelope curves, waveform sampling, patch names, file manager, debug. |
+| `src/news/` | `news.ts`: parses `announce_DD_MM_YYYY.md` names, sorts them newest first, converts Markdown to console lines, and lists/fetches `news/` at runtime. The console prints the three newest on load and lists the older ones under the log. |
 | `src/locales/` | `en/` and `fr/` translation JSON. |
 | `src/assets/` | Static CSS and images. |
 
@@ -111,7 +112,7 @@ preserve state.
 | Tab | File | Contents |
 |---|---|---|
 | **Preenfm3** (console) | `screens/console/Preenfm3Console.tsx` | USB-console view: preset cards (timbre selection), status/stats, meters, log, screenshot. Shown when console mode is active. |
-| **SD card** | `screens/SdCardScreen.tsx` | Four sub-menus over the device SD card, each with Push (one or more local files), Pull (download the selected files), Rename (single file, base name only — the tab's extension is kept) and Delete (confirmation, local backup pulled first). **Banks** lists `.BNK` in `0:/pfm3`, **Firmware** lists `.bin` in `0:/` (the card root, where the bootloader looks), **DX7 Sysex** lists `.syx` in `0:/pfm3/DX7`, **Scala** lists `.scl` in `0:/pfm3/scala`. Multi-select is supported for Pull and Delete; Rename needs exactly one file. Console-only. |
+| **SD card** | `screens/SdCardScreen.tsx` | Five sub-menus over the device SD card, **All** first (whole-card browser with a clickable breadcrumb, a `..` parent row and the same Push/Pull/Rename/Delete actions, no extension filter), then four file sections, each with Push (one or more local files), Pull (download the selected files), Rename (single file, base name only — the tab's extension is kept) and Delete (confirmation, local backup pulled first). **Banks** lists `.BNK` in `0:/pfm3`, **Firmware** lists `.bin` in `0:/` (the card root, where the bootloader looks), **DX7 Sysex** lists `.syx` in `0:/pfm3/DX7`, **Scala** lists `.scl` in `0:/pfm3/scala`. Multi-select is supported for Pull and Delete; Rename needs exactly one file. Console-only. |
 | **User** | `screens/UserCurves.tsx` | Editor for user oscillator tables and envelope curves, plus built-in waveforms. Uses the serial backend to dump/push tables. |
 | **Patch** | `screens/PatchEditor.tsx` | FM engine: algorithm selector, algorithm graph, carrier controls, modulation indexes, operator tabs/panels, filter. |
 | **Modulations** | `screens/modulationsEditor.tsx` | Grid of LFOs, LFO envelopes, step sequencers, modulation matrix, two note-curve editors. |
@@ -218,6 +219,7 @@ the relevant `ENGINE_TABS` arrays, then render it in `App.tsx`.
 | `mutation/PatchSlot` | `mutation/PatchSlot.tsx` | A parent slot: load `.patch`, pull from hardware, clear. |
 | `PreenSpectrogram` | `PreenSpectrogram.tsx` | Microphone spectrogram (FFT + Magma colormap) and audio band feed. |
 | `FlashFirmwareModal` | `screens/console/FlashFirmwareModal.tsx` | Firmware update over the console: image from disk or the newest `bin/` image, uploaded to the SD card, then `firmware flash`. |
+| `SDBenchmarkModal` | `screens/console/SDBenchmarkModal.tsx` | SD benchmark driven by the firmware `sdbench` command: the popup streams the console lines (write/read passes, per-chunk rates) and shows the summary; the I/O happens on the card, not over USB. `screens/console/sdBench.ts` parses those lines. |
 | `UpgradeV1V2Modal` | `UpgradeV1V2Modal.tsx` | V1→V2 upgrade: over DFU, writes the newest bootloader (`0x08000000`) then the minimal firmware (`0x08020000`) in one session, both inside flash bank 1. The real firmware is then flashed from the console, because some H743 ROM bootloaders cannot write bank 2 (`0x08100000`) and the 1.2 MB image crosses it. |
 | `FlashBootloaderModal` | `FlashBootloaderModal.tsx` | Bootloader replacement over DFU at `0x08000000`. |
 | (`flashChrome`, `flashState`) | `flash/` | Presentational shell (overlay, step list, progress, buttons) and step-status helpers shared by the flash dialogs. |

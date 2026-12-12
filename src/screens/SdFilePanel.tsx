@@ -5,9 +5,12 @@ import { getPreenfm3Serial } from '../serial/Preenfm3Serial';
 import { useSerialConnection } from '../serial/useSerialConnection';
 import type { DirEntry } from '../serial/preenfm3Parse';
 import {
+  SD_ROOT,
   checkPushName,
   filterKindFiles,
   kindPath,
+  sdChildPath,
+  sdParentPath,
   splitName,
   validateBaseName,
   type SdFileKind,
@@ -140,6 +143,14 @@ const ErrorLine = styled.div`
   color: #ff7f7f;
 `;
 
+/** Folder being browsed, above the list. */
+const CurrentPath = styled.div`
+  font-family: var(--app-font-digit);
+  font-size: 0.78rem;
+  color: ${(p) => p.theme.colors.textMuted};
+  overflow-wrap: anywhere;
+`;
+
 const StatusLine = styled.div<{ $ok: boolean }>`
   font-size: 0.8rem;
   color: ${(p) => (p.$ok ? '#37b24d' : '#ff7f7f')};
@@ -265,13 +276,24 @@ function downloadFile(name: string, bytes: Uint8Array): void {
 
 export interface SdFilePanelProps {
   kind: SdFileKind;
+  /** Called after a reload, so the host can refresh the card capacity. */
+  onChanged?: () => void;
+  /** Folder to browse; defaults to `kind.dir`. Set it to walk the whole card. */
+  path?: string;
+  /** Called when a directory row is clicked (only shown when set). */
+  onNavigate?: (path: string) => void;
 }
 
 /** One SD-card section: list, push, pull, rename and delete files of `kind`. */
-export function SdFilePanel({ kind }: SdFilePanelProps) {
+export function SdFilePanel({ kind, onChanged, path, onNavigate }: SdFilePanelProps) {
   const { t } = useTranslation();
   const connected = useSerialConnection();
   const label = t(kind.labelKey);
+  /** Folder currently browsed; `kind` only carries the filter and labels. */
+  const dir = path ?? kind.dir;
+  const kindAt = useMemo(() => ({ ...kind, dir }), [kind, dir]);
+  /** Empty extension means "every file", used by the whole-card browser. */
+  const anyFile = kind.ext === '';
 
   const [entries, setEntries] = useState<DirEntry[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -321,8 +343,12 @@ export function SdFilePanel({ kind }: SdFilePanelProps) {
     setError(null);
     setMissingFolder(false);
     try {
-      const list = await getPreenfm3Serial().listDir(kind.dir);
-      const files = filterKindFiles(list, kind.ext);
+      const list = await getPreenfm3Serial().listDir(dir);
+      const files = anyFile
+        ? [...list].sort((a, b) =>
+            a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1,
+          )
+        : filterKindFiles(list, kind.ext);
       setEntries(files);
       // Drop selections whose file disappeared.
       setSelected((prev) => {
@@ -343,18 +369,31 @@ export function SdFilePanel({ kind }: SdFilePanelProps) {
       setSelected(new Set());
     } finally {
       setLoading(false);
+      onChanged?.();
     }
-  }, [connected, kind.dir, kind.ext]);
+  }, [connected, dir, kind.ext, anyFile, onChanged]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const files = useMemo(() => entries ?? [], [entries]);
+  /** Only regular files can be selected, renamed, deleted or pulled. */
+  const files = useMemo(() => (entries ?? []).filter((e) => !e.isDir), [entries]);
+  const rows = useMemo(() => entries ?? [], [entries]);
+  const parentPath = dir === SD_ROOT ? null : sdParentPath(dir);
   const count = files.length;
   const selectedEntries = files.filter((f) => selected.has(f.name));
   const selectedCount = selectedEntries.length;
   const singleEntry = selectedCount === 1 ? selectedEntries[0] : null;
+  /**
+   * Extension kept by a rename. Fixed by the section, except in the whole-card
+   * browser where the file's own extension must survive.
+   */
+  const renameExt = useMemo(() => {
+    if (!anyFile) return kind.ext;
+    const own = singleEntry ? splitName(singleEntry.name).ext : '';
+    return own ? `.${own}` : '';
+  }, [anyFile, kind.ext, singleEntry]);
   const canAct = connected && !busy;
 
   const toggleFile = useCallback((name: string) => {
@@ -399,7 +438,7 @@ export function SdFilePanel({ kind }: SdFilePanelProps) {
             bytes.length,
           );
           try {
-            await getPreenfm3Serial().pushFile(kindPath(kind, name), bytes, updateProgress);
+            await getPreenfm3Serial().pushFile(kindPath(kindAt, name), bytes, updateProgress);
           } catch {
             failed.push(name);
           }
@@ -436,7 +475,7 @@ export function SdFilePanel({ kind }: SdFilePanelProps) {
         setBusy(false);
       }
     },
-    [kind, load, showPopup, startProgress, t, updateProgress],
+    [kindAt, load, showPopup, startProgress, t, updateProgress],
   );
 
   const handleFilesPicked = useCallback(
@@ -445,10 +484,12 @@ export function SdFilePanel({ kind }: SdFilePanelProps) {
 
       // Refuse the whole batch when one file would not survive the device's
       // file system: wrong extension, or a name that is not 8.3.
-      const wrongExt = picked.filter((f) => {
-        const check = checkPushName(f.name, kind.ext);
-        return !check.ok && check.error === 'extension';
-      });
+      const wrongExt = anyFile
+        ? []
+        : picked.filter((f) => {
+            const check = checkPushName(f.name, kind.ext);
+            return !check.ok && check.error === 'extension';
+          });
       if (wrongExt.length > 0) {
         showPopup(
           'error',
@@ -459,7 +500,10 @@ export function SdFilePanel({ kind }: SdFilePanelProps) {
         );
         return;
       }
-      const badNames = picked.filter((f) => checkPushName(f.name, kind.ext).ok === false);
+      const badNames = picked.filter((f) => {
+        const check = checkPushName(f.name, kind.ext);
+        return !check.ok && check.error === 'name';
+      });
       if (badNames.length > 0) {
         showPopup(
           'error',
@@ -486,7 +530,7 @@ export function SdFilePanel({ kind }: SdFilePanelProps) {
       }
       await pushBatch(files);
     },
-    [entries, kind.ext, pushBatch, showPopup, t],
+    [anyFile, entries, kind.ext, pushBatch, showPopup, t],
   );
 
   // ── Pull ──────────────────────────────────────────────────────────────────
@@ -511,7 +555,7 @@ export function SdFilePanel({ kind }: SdFilePanelProps) {
         );
         try {
           const bytes = await getPreenfm3Serial().pullFile(
-            kindPath(kind, name),
+            kindPath(kindAt, name),
             updateProgress,
           );
           downloadFile(name, bytes);
@@ -549,7 +593,7 @@ export function SdFilePanel({ kind }: SdFilePanelProps) {
     } finally {
       setBusy(false);
     }
-  }, [kind, selectedEntries, showPopup, startProgress, t, updateProgress]);
+  }, [kindAt, selectedEntries, showPopup, startProgress, t, updateProgress]);
 
   // ── Rename ────────────────────────────────────────────────────────────────
   const openRename = useCallback(() => {
@@ -577,7 +621,7 @@ export function SdFilePanel({ kind }: SdFilePanelProps) {
       );
       return;
     }
-    const nextName = `${check.name}${kind.ext}`;
+    const nextName = `${check.name}${renameExt}`;
     if (nextName === singleEntry.name) {
       setRenaming(false);
       return;
@@ -586,8 +630,8 @@ export function SdFilePanel({ kind }: SdFilePanelProps) {
     setRenameError(null);
     try {
       await getPreenfm3Serial().renameFile(
-        kindPath(kind, singleEntry.name),
-        kindPath(kind, nextName),
+        kindPath(kindAt, singleEntry.name),
+        kindPath(kindAt, nextName),
       );
       setRenaming(false);
       setSelected(new Set());
@@ -598,7 +642,7 @@ export function SdFilePanel({ kind }: SdFilePanelProps) {
     } finally {
       setBusy(false);
     }
-  }, [kind, singleEntry, busy, renameValue, load, showPopup, t]);
+  }, [kindAt, renameExt, singleEntry, busy, renameValue, load, showPopup, t]);
 
   // ── Delete (always pull a backup first) ───────────────────────────────────
   /** Back each file up locally, then delete it; keeps going on failure. */
@@ -623,11 +667,11 @@ export function SdFilePanel({ kind }: SdFilePanelProps) {
         try {
           // Safety copy first: if the pull fails, this file is left alone.
           const bytes = await getPreenfm3Serial().pullFile(
-            kindPath(kind, name),
+            kindPath(kindAt, name),
             updateProgress,
           );
           downloadFile(name, bytes);
-          await getPreenfm3Serial().deleteFile(kindPath(kind, name));
+          await getPreenfm3Serial().deleteFile(kindPath(kindAt, name));
         } catch {
           failed.push(name);
         }
@@ -663,7 +707,7 @@ export function SdFilePanel({ kind }: SdFilePanelProps) {
     } finally {
       setBusy(false);
     }
-  }, [kind, selectedEntries, busy, load, showPopup, startProgress, t, updateProgress]);
+  }, [kindAt, selectedEntries, busy, load, showPopup, startProgress, t, updateProgress]);
 
   const popupPct =
     popup?.progress && popup.progress.total > 0
@@ -722,7 +766,7 @@ export function SdFilePanel({ kind }: SdFilePanelProps) {
       <HiddenInput
         ref={fileInputRef}
         type="file"
-        accept={kind.ext}
+        accept={kind.ext || undefined}
         multiple
         onChange={(e) => {
           const picked = Array.from(e.target.files ?? []);
@@ -749,32 +793,52 @@ export function SdFilePanel({ kind }: SdFilePanelProps) {
       {connected && !error && missingFolder && (
         <Empty>
           {t('sdcard.missingFolder', 'The {{dir}} folder does not exist on the device.', {
-            dir: kind.dir,
+            dir,
           })}
         </Empty>
       )}
 
       {connected && !error && !missingFolder && (
+        <CurrentPath>
+          {t('sdcard.currentPath', 'Current path:')} {dir}
+        </CurrentPath>
+      )}
+
+      {connected && !error && !missingFolder && (
         <FileList>
           {loading && <Empty>{t('sdcard.loading', 'Loading…')}</Empty>}
-          {!loading && count === 0 && (
+          {!loading && parentPath !== null && onNavigate ? (
+            <FileRow type="button" $selected={false} onClick={() => onNavigate(parentPath)}>
+              <FileName>..</FileName>
+              <Size />
+            </FileRow>
+          ) : null}
+          {!loading && rows.length === 0 && (
             <Empty>
-              {t('sdcard.noFiles', 'No {{ext}} files in {{dir}}', {
-                ext: kind.ext,
-                dir: kind.dir,
-              })}
+              {anyFile
+                ? t('sdcard.emptyFolder', 'Empty folder')
+                : t('sdcard.noFiles', 'No {{ext}} files in {{dir}}', {
+                    ext: kind.ext,
+                    dir,
+                  })}
             </Empty>
           )}
           {!loading &&
-            files.map((entry) => (
+            rows.map((entry) => (
               <FileRow
-                key={entry.name}
+                key={`${entry.isDir ? 'd' : 'f'}:${entry.name}`}
                 type="button"
-                $selected={selected.has(entry.name)}
-                onClick={() => toggleFile(entry.name)}
+                $selected={!entry.isDir && selected.has(entry.name)}
+                onClick={() => {
+                  if (entry.isDir) {
+                    if (onNavigate) onNavigate(sdChildPath(dir, entry.name));
+                  } else {
+                    toggleFile(entry.name);
+                  }
+                }}
               >
-                <FileName>{entry.name}</FileName>
-                <Size>{(entry.size / 1024).toFixed(1)} KB</Size>
+                <FileName>{entry.isDir ? `${entry.name}/` : entry.name}</FileName>
+                <Size>{entry.isDir ? '' : `${(entry.size / 1024).toFixed(1)} KB`}</Size>
               </FileRow>
             ))}
         </FileList>
@@ -912,7 +976,7 @@ export function SdFilePanel({ kind }: SdFilePanelProps) {
                 }}
               />
               <RenamePathHint>
-                {kindPath(kind, `${renameValue.trim()}${kind.ext}`)}
+                {kindPath(kindAt, `${renameValue.trim()}${renameExt}`)}
               </RenamePathHint>
               {renameError ? <ErrorLine>{renameError}</ErrorLine> : null}
             </ModalBody>

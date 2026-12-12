@@ -7,5 +7,6 @@ coverage
 .vscode
 .idea
 *.log
-# Firmware images are bind-mounted from the host at run time, never baked in.
+# Firmware images and release notes are bind-mounted from the host at run time.
 bin
+news

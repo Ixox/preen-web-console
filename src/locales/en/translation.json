@@ -11,7 +11,8 @@
     "deleting": "Deleting…",
     "apply": "Apply",
     "off": "Off",
-    "noPatch": "No patch loaded"
+    "noPatch": "No patch loaded",
+    "deployedOn": "Version deployed on"
   },
   "lfo": {
     "title": "LFO {{number}}",
@@ -496,7 +497,13 @@
     "tabFirmware": "Firmware",
     "tabDx7": "DX7 Sysex",
     "tabScala": "Scala",
+    "tabAll": "All",
+    "emptyFolder": "Empty folder",
+    "currentPath": "Current path:",
     "benchmark": "SD benchmark",
+    "transferBenchmark": "File transfer benchmark",
+    "size": "Size",
+    "used": "Used",
     "push": "Push",
     "pull": "Pull",
     "rename": "Rename",
@@ -612,5 +619,28 @@
     "noWebUsb": "WebUSB is not available in this browser. Use Chrome or Edge over https or localhost.",
     "missingImages": "Missing in bin/: {{names}}. The upgrade needs the newest p3_boot_*.bin and p3_firmware_min.bin.",
     "done": "The minimal firmware is flashed, so your preenfm3 can now communicate with the console. Go to the home page, connect, then use “Firmware flash” to install the real firmware."
+  },
+  "transferBenchmark": {
+    "title": "File transfer benchmark",
+    "intro": "This process will write and read a <strong>3 MB</strong> file on your SD card to verify performance through the USB console.",
+    "expect": "You should see around <strong>400 KB/s</strong> writing, and <strong>750 KB/s</strong> reading.",
+    "phaseIntro": "Ready to benchmark",
+    "phaseWriting": "Writing 3 MB to SD card…",
+    "phaseReading": "Reading 3 MB back from SD card…",
+    "phaseDeleting": "Deleting {{path}}…",
+    "phaseDone": "Benchmark complete",
+    "phaseError": "Benchmark failed",
+    "go": "Go !",
+    "close": "Close",
+    "cancel": "Cancel",
+    "deleting": "Deleting…",
+    "writeSpeed": "Write speed:",
+    "readSpeed": "Read speed:",
+    "crc": "CRC (sent / read):",
+    "crcOk": "CRC verification successful",
+    "crcFailed": "CRC verification failed",
+    "deleteFailed": "Could not delete {{path}}: {{msg}}",
+    "deleted": "{{path}} deleted.",
+    "progress": "{{pct}} % — {{loaded}} / {{total}} MB"
   }
 }

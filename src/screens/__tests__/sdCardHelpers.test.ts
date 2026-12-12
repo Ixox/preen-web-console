@@ -10,6 +10,15 @@ import {
   filterKindFiles,
   is83Name,
   isKindName,
+  SD_ROOT,
+  normalizeSdPath,
+  parseSdSize,
+  sdBreadcrumb,
+  sdChildPath,
+  sdParentPath,
+  sdPathSegments,
+  parseSizeToken,
+  toMegabytes,
   kindPath,
   splitName,
   validateBaseName,
@@ -47,7 +56,7 @@ describe('kind descriptors', () => {
   });
 
   it('lists the sections in tab order', () => {
-    expect(SD_KINDS.map((k) => k.id)).toEqual(['banks', 'firmware', 'dx7', 'scala']);
+    expect(SD_KINDS.map((k) => k.id)).toEqual(['all', 'banks', 'firmware', 'dx7', 'scala']);
   });
 });
 
@@ -228,5 +237,74 @@ describe('validateKindName', () => {
     expect(validateKindName('Piano.BNK', '.bin')).toEqual({ ok: false, error: 'extension' });
     expect(validateKindName('Piano.BNK', '.syx')).toEqual({ ok: false, error: 'extension' });
     expect(validateKindName('Piano.BNK', '.scl')).toEqual({ ok: false, error: 'extension' });
+  });
+});
+
+describe('parseSdSize', () => {
+  const reply = [
+    'SDSIZE volume 59.4 GB used 63.7 MB free 59.3 GB (99.8% free)',
+    'SDSIZE card 59.4 GB, fat32, cluster 32.0 KB, 1945963 free clusters',
+    'SDSIZE scan 0 ms',
+    'OK',
+  ];
+
+  it('reads total, used and free from the volume line', () => {
+    const info = parseSdSize(reply);
+    expect(info).not.toBeNull();
+    expect(toMegabytes(info!.totalBytes)).toBe(60826);
+    expect(toMegabytes(info!.usedBytes)).toBe(64);
+  });
+
+  it('ignores the other SDSIZE lines', () => {
+    expect(parseSdSize(['SDSIZE card 59.4 GB, fat32'])).toBeNull();
+    expect(parseSdSize(['OK'])).toBeNull();
+    expect(parseSdSize([])).toBeNull();
+  });
+});
+
+describe('parseSizeToken', () => {
+  it('converts the units the firmware prints', () => {
+    expect(parseSizeToken('1', 'MB')).toBe(1024 * 1024);
+    expect(parseSizeToken('1.5', 'GB')).toBe(1.5 * 1024 * 1024 * 1024);
+    expect(parseSizeToken('512', 'KB')).toBe(512 * 1024);
+  });
+
+  it('rejects junk', () => {
+    expect(parseSizeToken('abc', 'MB')).toBeNull();
+    expect(parseSizeToken('1', 'TB')).toBeNull();
+  });
+});
+
+describe('SD paths', () => {
+  it('normalises trailing slashes and the root', () => {
+    expect(normalizeSdPath('0:/pfm3/DX7/')).toBe('0:/pfm3/DX7');
+    expect(normalizeSdPath('0:/')).toBe(SD_ROOT);
+    expect(normalizeSdPath('0:')).toBe(SD_ROOT);
+  });
+
+  it('builds child paths from the root and from a folder', () => {
+    expect(sdChildPath(SD_ROOT, 'pfm3')).toBe('0:/pfm3');
+    expect(sdChildPath('0:/pfm3', 'DX7')).toBe('0:/pfm3/DX7');
+    expect(sdChildPath('0:/pfm3/', 'DX7')).toBe('0:/pfm3/DX7');
+  });
+
+  it('walks up to the parent, null at the root', () => {
+    expect(sdParentPath('0:/pfm3/DX7')).toBe('0:/pfm3');
+    expect(sdParentPath('0:/pfm3')).toBe(SD_ROOT);
+    expect(sdParentPath(SD_ROOT)).toBeNull();
+  });
+
+  it('builds the breadcrumb from the root', () => {
+    expect(sdBreadcrumb('0:/pfm3/DX7')).toEqual([
+      { name: '0:', path: '0:/' },
+      { name: 'pfm3', path: '0:/pfm3' },
+      { name: 'DX7', path: '0:/pfm3/DX7' },
+    ]);
+    expect(sdBreadcrumb(SD_ROOT)).toEqual([{ name: '0:', path: '0:/' }]);
+  });
+
+  it('splits the segments below the root', () => {
+    expect(sdPathSegments('0:/a/b')).toEqual(['a', 'b']);
+    expect(sdPathSegments(SD_ROOT)).toEqual([]);
   });
 });

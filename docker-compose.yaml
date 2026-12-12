@@ -11,3 +11,5 @@ services:
       # Firmware images are not in git: drop new .bin files in
       # ~/preen-web-console/bin and they are offered by the flash modal.
       - ./bin:/usr/share/nginx/html/bin:ro
+      # Release announcements, also edited on the host (no rebuild needed).
+      - ./news:/usr/share/nginx/html/news:ro

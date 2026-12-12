@@ -10,6 +10,10 @@ RUN npm ci
 # Sources (see .dockerignore for what stays out)
 COPY . .
 
+# Jenkins build number, shown in the page footer (empty for local builds).
+ARG BUILD_NUMBER=""
+ENV BUILD_NUMBER=${BUILD_NUMBER}
+
 RUN npm run build
 
 # ---------------------------------------------------
@@ -21,6 +25,6 @@ COPY --from=builder /app/dist /usr/share/nginx/html
 
 # Firmware images are mounted from the host at deploy time (see
 # docker-compose.yaml); the empty folder keeps nginx quiet without the mount.
-RUN mkdir -p /usr/share/nginx/html/bin
+RUN mkdir -p /usr/share/nginx/html/bin /usr/share/nginx/html/news
 
 EXPOSE 80

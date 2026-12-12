@@ -18,6 +18,9 @@ dist-ssr
 # never committed (they are ~1.2 MB per version).
 /bin/
 
+# Release announcements, bind-mounted from the host at deploy time.
+/news/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

@@ -7,6 +7,7 @@ import {
   type ScreenshotData,
 } from './Preenfm3Serial';
 import type { KV, MeterReading, PresetEntry, UserTableDump } from './preenfm3Parse';
+import type { SdSizeInfo } from '../screens/sdCardHelpers';
 
 export interface Preenfm3SerialState {
   connected: boolean;
@@ -36,6 +37,7 @@ export interface UsePreenfm3Serial {
   clearMeters: () => void;
   dumpUserTable: (target: number) => Promise<UserTableDump>;
   dumpTarget: (target: number) => Promise<void>;
+  sdSize: () => Promise<SdSizeInfo | null>;
   pushUserTable: (target: number, name: string, samples: number[]) => Promise<void>;
   persistUserTable: (target: number) => Promise<void>;
 }
@@ -140,6 +142,8 @@ export function usePreenfm3Serial(): UsePreenfm3Serial {
     [client],
   );
 
+  const sdSize = useCallback(async () => client.sdSize(), [client]);
+
   const dumpTarget = useCallback(
     async (target: number) => client.dumpTarget(target),
     [client],
@@ -180,6 +184,7 @@ export function usePreenfm3Serial(): UsePreenfm3Serial {
     clearMeters,
     dumpUserTable,
     dumpTarget,
+    sdSize,
     pushUserTable,
     persistUserTable,
   };

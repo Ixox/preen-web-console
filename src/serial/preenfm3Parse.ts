@@ -22,6 +22,19 @@ export function parseKV(lines: string[]): KV[] {
 }
 
 /**
+ * Console protocol version from a `status` reply: the line
+ * `console version 9` becomes 9, anything else null.
+ */
+export function readConsoleVersion(lines: KV[]): number | null {
+  for (const [key, value] of lines) {
+    if (key !== 'console') continue;
+    const match = /^version\s+(\d+)\s*$/i.exec(value);
+    if (match) return Number(match[1]);
+  }
+  return null;
+}
+
+/**
  * Parse preset lines of the form `T <n> <field> <name>`.
  * Example: `T 1 PFM3 Lead Unison` → { num: '1', field: 'PFM3', name: 'Lead Unison' }.
  */

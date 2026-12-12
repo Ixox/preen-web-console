@@ -11,7 +11,8 @@
     "deleting": "Suppression…",
     "apply": "Appliquer",
     "off": "Désactivé",
-    "noPatch": "Aucun patch chargé"
+    "noPatch": "Aucun patch chargé",
+    "deployedOn": "Version déployée le"
   },
   "lfo": {
     "title": "LFO {{number}}",
@@ -496,7 +497,13 @@
     "tabFirmware": "Firmware",
     "tabDx7": "DX7 Sysex",
     "tabScala": "Scala",
+    "tabAll": "Tout",
+    "emptyFolder": "Dossier vide",
+    "currentPath": "Chemin courant :",
     "benchmark": "Benchmark SD",
+    "transferBenchmark": "Benchmark de transfert",
+    "size": "Taille",
+    "used": "Utilisé",
     "push": "Push",
     "pull": "Pull",
     "rename": "Renommer",
@@ -612,5 +619,28 @@
     "noWebUsb": "WebUSB n'est pas disponible dans ce navigateur. Utilisez Chrome ou Edge en https ou sur localhost.",
     "missingImages": "Absent de bin/ : {{names}}. La mise à jour a besoin du dernier p3_boot_*.bin et de p3_firmware_min.bin.",
     "done": "Le firmware minimal est flashé : la console peut maintenant communiquer avec le PreenFM3. Revenez à la page principale, connectez-vous, puis utilisez « Flash firmware » pour installer le vrai firmware."
+  },
+  "transferBenchmark": {
+    "title": "Benchmark de transfert",
+    "intro": "Ce processus écrit puis relit un fichier de <strong>3 Mo</strong> sur votre carte SD pour vérifier les performances via la console USB.",
+    "expect": "Vous devriez obtenir environ <strong>400 Ko/s</strong> en écriture, et <strong>750 Ko/s</strong> en lecture.",
+    "phaseIntro": "Prêt pour le benchmark",
+    "phaseWriting": "Écriture de 3 Mo sur la carte SD…",
+    "phaseReading": "Relecture de 3 Mo depuis la carte SD…",
+    "phaseDeleting": "Suppression de {{path}}…",
+    "phaseDone": "Benchmark terminé",
+    "phaseError": "Benchmark en échec",
+    "go": "Go !",
+    "close": "Fermer",
+    "cancel": "Annuler",
+    "deleting": "Suppression…",
+    "writeSpeed": "Vitesse d'écriture :",
+    "readSpeed": "Vitesse de lecture :",
+    "crc": "CRC (envoyé / relu) :",
+    "crcOk": "Vérification CRC réussie",
+    "crcFailed": "Vérification CRC en échec",
+    "deleteFailed": "Impossible de supprimer {{path}} : {{msg}}",
+    "deleted": "{{path}} supprimé.",
+    "progress": "{{pct}} % — {{loaded}} / {{total}} Mo"
   }
 }

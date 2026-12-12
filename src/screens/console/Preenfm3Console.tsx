@@ -1,18 +1,39 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
+import { useTranslation } from 'react-i18next';
 import { usePreenfm3Serial } from '../../serial/usePreenfm3Serial';
-import type { LogEntry } from '../../serial/Preenfm3Serial';
+import { getPreenfm3Serial, type LogEntry } from '../../serial/Preenfm3Serial';
 import type { KV } from '../../serial/preenfm3Parse';
 import { useSynthStore } from '../../stores/synthStore';
 import { useUIStore } from '../../stores/uiStore';
 import { FlashFirmwareModal } from './FlashFirmwareModal';
 import { FirmwareDumpModal } from './FirmwareDumpModal';
+import {
+  NEWS_ON_STARTUP,
+  fetchNews,
+  formatNewsDate,
+  listNews,
+  loadLatestNews,
+  markdownToLogLines,
+} from '../../news/news';
 
 const SHOT_W = 240;
 const SHOT_H = 320;
 
 /** How many command lines the console input remembers. */
 const COMMAND_HISTORY_MAX = 50;
+
+/** The news banner is read once per page load, not per tab switch. */
+let newsLoaded = false;
+
+/** Print one announcement in the console, date heading first. */
+function logNews(date: number, markdown: string): void {
+  const serial = getPreenfm3Serial();
+  serial.logLocal(`— ${formatNewsDate(date)} —`, 'title');
+  for (const line of markdownToLogLines(markdown)) {
+    serial.logLocal(line.text, line.level);
+  }
+}
 
 const Page = styled.div`
   display: flex;
@@ -184,6 +205,36 @@ const Main = styled.main`
   }
 `;
 
+/** Console log plus the older-news list under it. */
+const ConsoleColumn = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+`;
+
+const NewsList = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+`;
+
+const NewsButton = styled.button`
+  font: inherit;
+  font-size: 0.8rem;
+  color: ${(p) => p.theme.colors.text};
+  background: ${(p) => p.theme.colors.button};
+  border: 1px solid ${(p) => p.theme.colors.border};
+  border-radius: 6px;
+  padding: 5px 10px;
+  cursor: pointer;
+
+  &:hover {
+    background: ${(p) => p.theme.colors.buttonHover};
+    border-color: ${(p) => p.theme.colors.borderHover};
+  }
+`;
+
 const SideColumn = styled.div`
   display: flex;
   flex-direction: column;
@@ -217,12 +268,12 @@ const LogBox = styled.div`
   height: calc(34vh + 200px);
   display: flex;
   flex-direction: column;
-  background: #000;
+  background: #0d1625;
   border: 1px solid ${(p) => p.theme.colors.border};
   border-radius: 6px;
   font-family: var(--app-font-digit);
-  font-size: 11.5px;
-  line-height: 1.45;
+  font-size: 14px;
+  line-height: 1.4;
   cursor: text;
 
   @media (max-width: 760px) {
@@ -295,6 +346,7 @@ function logLineColor(text: string, level: LogEntry['level']): string {
   if (text.startsWith('dir ')) return LOG_CYAN;
   if (text.startsWith('d ')) return LOG_BLUE;
   if (text.startsWith('f ')) return LOG_LIGHT_BLUE;
+  if (level === 'title') return LOG_LIGHT_BLUE;
   if (level === 'ok') return LOG_GREEN;
   if (level === 'warn') return LOG_YELLOW;
   if (level === 'err') return LOG_RED;
@@ -304,7 +356,16 @@ function logLineColor(text: string, level: LogEntry['level']): string {
 
 const LogLine = styled.span<{ $color: string }>`
   display: block;
+  /* An empty line is a paragraph separator: keep its height. */
+  min-height: 1.45em;
   color: ${(p) => p.$color};
+`;
+
+/** Deploy stamp, under the log box. */
+const DeployLine = styled.div`
+  margin-top: 8px;
+  font-size: 0.8rem;
+  color: ${(p) => p.theme.colors.textMuted};
 `;
 
 const StatusCols = styled.div`
@@ -408,6 +469,7 @@ const StatusStats = memo(function StatusStats({
 });
 
 export function Preenfm3Console() {
+  const { t, i18n } = useTranslation();
   const selectedTimbre = useSynthStore((s) => s.selectedTimbre);
   const setSelectedTimbre = useSynthStore((s) => s.setSelectedTimbre);
   const pullMeters = useUIStore((s) => s.liveMetersEnabled);
@@ -436,6 +498,7 @@ export function Preenfm3Console() {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const refocusRef = useRef(false);
   const logScrollRef = useRef<HTMLDivElement | null>(null);
+  const [olderNews, setOlderNews] = useState<{ file: string; date: number }[]>([]);
 
   const {
     connected,
@@ -450,6 +513,25 @@ export function Preenfm3Console() {
     screenshot,
     meters,
   } = state;
+
+  // First init message: the three newest announcements, once per page load.
+  // The rest are listed under the console and printed on click.
+  useEffect(() => {
+    if (newsLoaded) return;
+    newsLoaded = true;
+    void loadLatestNews().then((entries) => {
+      for (const entry of entries) logNews(entry.date, entry.markdown);
+    });
+    void listNews().then((all) => setOlderNews(all.slice(NEWS_ON_STARTUP)));
+  }, []);
+
+  const showOlderNews = async (file: string, date: number): Promise<void> => {
+    try {
+      logNews(date, await fetchNews(file));
+    } catch (e) {
+      getPreenfm3Serial().logLocal(`Could not load ${file}: ${(e as Error).message}`, 'err');
+    }
+  };
 
   // Poll `dump 13` every 250 ms while enabled, mounted and connected.
   // Self-scheduled so a slow reply never piles up requests.
@@ -505,12 +587,11 @@ export function Preenfm3Console() {
     if (el) el.scrollTop = el.scrollHeight;
   }, [log]);
 
-  // Clicking anywhere in the log focuses the prompt, unless the user is
-  // selecting text to copy.
-  const handleLogMouseDown = (e: React.MouseEvent) => {
+  // Clicking anywhere in the log focuses the prompt, unless the click ended a
+  // text selection: leaving mouse events alone is what keeps the log copyable.
+  const handleLogClick = (e: React.MouseEvent) => {
     if (e.target === inputRef.current) return;
     if (window.getSelection()?.toString()) return;
-    e.preventDefault();
     inputRef.current?.focus();
   };
 
@@ -619,13 +700,16 @@ export function Preenfm3Console() {
       </Bar>
 
       <Main className="Preenfm3Console__Main">
+        <ConsoleColumn>
         <Panel className="Preenfm3Console__Panel">
           <Header>
             <h1>preenfm3 console</h1>
             <ConnLabel $level={connectionLevel}>{connectionLabel}</ConnLabel>
-            <Hint>
-              This app requires V2. On V1, use “Upgrade V1 to V2” in the menu.
-            </Hint>
+            {!connected ? (
+              <Hint>
+                This app requires V2. On V1, use “Upgrade V1 to V2” in the menu.
+              </Hint>
+            ) : null}
           </Header>
           <Bar>
             <Button onClick={() => setFlashOpen(true)} disabled={disabled}>
@@ -639,7 +723,7 @@ export function Preenfm3Console() {
             </Button>
           </Bar>
 
-          <LogBox onMouseDown={handleLogMouseDown}>
+          <LogBox onClick={handleLogClick}>
             <LogScroll ref={logScrollRef}>
               <ConsoleLog log={log} />
               <PromptRow>
@@ -693,7 +777,34 @@ export function Preenfm3Console() {
               </PromptRow>
             </LogScroll>
           </LogBox>
+
+          <DeployLine>
+            {t('common.deployedOn', 'Version deployed on')}{' '}
+            {new Date(__APP_BUILD_TIME__).toLocaleString(i18n.language, {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            })}
+            {__APP_BUILD_NUMBER__ ? ` — build ${__APP_BUILD_NUMBER__}` : ''}
+          </DeployLine>
         </Panel>
+
+        {olderNews.length > 0 ? (
+          <Panel className="Preenfm3Console__Panel">
+            <PanelTitle>Older news</PanelTitle>
+            <NewsList>
+              {olderNews.map((entry) => (
+                <NewsButton
+                  key={entry.file}
+                  type="button"
+                  onClick={() => void showOlderNews(entry.file, entry.date)}
+                >
+                  {formatNewsDate(entry.date)}
+                </NewsButton>
+              ))}
+            </NewsList>
+          </Panel>
+        ) : null}
+        </ConsoleColumn>
 
         <SideColumn>
           <Panel className="Preenfm3Console__Panel">

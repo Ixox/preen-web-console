@@ -1,7 +1,7 @@
 import type { DirEntry } from '../serial/preenfm3Parse';
 
 /** Which files a panel lists: PreenFM banks, firmware images, DX7 SysEx or Scala scales. */
-export type SdFileKindId = 'banks' | 'firmware' | 'dx7' | 'scala';
+export type SdFileKindId = 'all' | 'banks' | 'firmware' | 'dx7' | 'scala';
 
 export interface SdFileKind {
   id: SdFileKindId;
@@ -12,6 +12,14 @@ export interface SdFileKind {
   /** Translation key for the sub-menu tab label. */
   labelKey: string;
 }
+
+/** Whole card: directories and files, no extension filter. */
+export const ALL_KIND: SdFileKind = {
+  id: 'all',
+  dir: '0:/',
+  ext: '',
+  labelKey: 'sdcard.tabAll',
+};
 
 /** PreenFM patch banks. */
 export const BANKS_KIND: SdFileKind = {
@@ -47,6 +55,7 @@ export const SCALA_KIND: SdFileKind = {
 
 /** Every SD-card section, in tab order. */
 export const SD_KINDS: SdFileKind[] = [
+  ALL_KIND,
   BANKS_KIND,
   FIRMWARE_KIND,
   DX7_KIND,
@@ -147,4 +156,90 @@ export function validateBaseName(input: string): BaseNameCheck {
   if (/\s/.test(base)) return { ok: false, error: 'chars' };
   if (base.length > MAX_BASE_LEN) return { ok: false, error: 'length' };
   return { ok: true, name: base };
+}
+
+/** Capacity reported by the `sdsize` console command. */
+export interface SdSizeInfo {
+  totalBytes: number;
+  usedBytes: number;
+  freeBytes: number;
+}
+
+const SIZE_UNITS: Record<string, number> = {
+  B: 1,
+  KB: 1024,
+  MB: 1024 * 1024,
+  GB: 1024 * 1024 * 1024,
+};
+
+/** "59.4 GB" → bytes, or null when the token is not a size. */
+export function parseSizeToken(value: string, unit: string): number | null {
+  const amount = Number(value);
+  const factor = SIZE_UNITS[unit.toUpperCase()];
+  if (!Number.isFinite(amount) || factor === undefined) return null;
+  return Math.round(amount * factor);
+}
+
+/**
+ * Parse the reply of `sdsize`:
+ * `SDSIZE volume 59.4 GB used 63.7 MB free 59.3 GB (99.8% free)`.
+ */
+export function parseSdSize(lines: readonly string[]): SdSizeInfo | null {
+  for (const line of lines) {
+    const match = /^SDSIZE volume\s+([\d.]+)\s*(\w+)\s+used\s+([\d.]+)\s*(\w+)\s+free\s+([\d.]+)\s*(\w+)/i.exec(
+      line.trim(),
+    );
+    if (!match) continue;
+    const totalBytes = parseSizeToken(match[1], match[2]);
+    const usedBytes = parseSizeToken(match[3], match[4]);
+    const freeBytes = parseSizeToken(match[5], match[6]);
+    if (totalBytes === null || usedBytes === null || freeBytes === null) return null;
+    return { totalBytes, usedBytes, freeBytes };
+  }
+  return null;
+}
+
+/** Bytes → whole megabytes, the unit the SD card screen reports in. */
+export function toMegabytes(bytes: number): number {
+  return Math.round(bytes / (1024 * 1024));
+}
+
+/** Root of the device volume. */
+export const SD_ROOT = '0:/';
+
+/** Normalise a device path: `0:/a/b/` → `0:/a/b`, root stays `0:/`. */
+export function normalizeSdPath(path: string): string {
+  const trimmed = path.trim().replace(/\/+$/, '');
+  if (!trimmed || trimmed === '0:') return SD_ROOT;
+  return trimmed;
+}
+
+/** Segments below the root: `0:/a/b` → ['a', 'b']. */
+export function sdPathSegments(path: string): string[] {
+  const rest = normalizeSdPath(path).replace(/^0:\/?/, '');
+  return rest ? rest.split('/').filter(Boolean) : [];
+}
+
+/** Absolute path for a child entry: `0:/a` + `b` → `0:/a/b`. */
+export function sdChildPath(dir: string, name: string): string {
+  const base = normalizeSdPath(dir);
+  return base === SD_ROOT ? `${SD_ROOT}${name}` : `${base}/${name}`;
+}
+
+/** Parent of a path, or null at the root. */
+export function sdParentPath(path: string): string | null {
+  const segments = sdPathSegments(path);
+  if (segments.length === 0) return null;
+  segments.pop();
+  return segments.length === 0 ? SD_ROOT : `${SD_ROOT}${segments.join('/')}`;
+}
+
+/** Breadcrumb from the root: `0:/a/b` → [{name:'0:', path:'0:/'}, …]. */
+export function sdBreadcrumb(path: string): { name: string; path: string }[] {
+  const crumbs = [{ name: '0:', path: SD_ROOT }];
+  const segments = sdPathSegments(path);
+  segments.forEach((name, i) => {
+    crumbs.push({ name, path: `${SD_ROOT}${segments.slice(0, i + 1).join('/')}` });
+  });
+  return crumbs;
 }

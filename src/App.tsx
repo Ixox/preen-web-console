@@ -9,6 +9,7 @@ import { RomplerEditor } from './screens/RomplerEditor';
 import { ManageSamples } from './screens/ManageSamples';
 import { SD_CARD_PANEL_WIDTH, SdCardScreen } from './screens/SdCardScreen';
 import { SDBenchmarkModal } from './screens/console/SDBenchmarkModal';
+import { FileTransferBenchmarkModal } from './screens/console/FileTransferBenchmarkModal';
 import { PreenTools } from './screens/PreenTools';
 
 import { MidiMenu } from './midi/ui/MidiMenu';
@@ -288,6 +289,14 @@ const SdToolButton = styled.button`
   white-space: nowrap;
 `;
 
+/** The tool buttons stacked under each other, right of the SD card screen. */
+const SdTools = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+`;
+
 const Main = styled.main<{ $maxWidth: number }>`
   padding: 8px 0 0 0;
   margin: 0 auto;
@@ -299,6 +308,7 @@ export default function App() {
   const [currentScreen, setCurrentScreen] = useState<AppScreen>('preenfm3');
   const [showCCTester, setShowCCTester] = useState(false);
   const [sdBenchOpen, setSdBenchOpen] = useState(false);
+  const [transferBenchOpen, setTransferBenchOpen] = useState(false);
   const { t } = useTranslation();
   const { theme } = useThemeStore();
   const { sendPatch, receivePatch, isReceiving, isSending, midi } = useMidiActions(USE_MIDI_DEVICE);
@@ -443,9 +453,14 @@ export default function App() {
               <SdLayout>
                 <SdCardScreen />
               </SdLayout>
-              <SdToolButton type="button" onClick={() => setSdBenchOpen(true)}>
-                {t('sdcard.benchmark')}
-              </SdToolButton>
+              <SdTools>
+                <SdToolButton type="button" onClick={() => setSdBenchOpen(true)}>
+                  {t('sdcard.benchmark')}
+                </SdToolButton>
+                <SdToolButton type="button" onClick={() => setTransferBenchOpen(true)}>
+                  {t('sdcard.transferBenchmark')}
+                </SdToolButton>
+              </SdTools>
             </SdRow>
           )}
           {currentScreen === 'user' && <UserCurves />}
@@ -460,9 +475,12 @@ export default function App() {
             <PreenTools />
           </div>
         </Main>
-        
+
         {showCCTester && <MidiCCTester onClose={() => setShowCCTester(false)} />}
         {sdBenchOpen && <SDBenchmarkModal onClose={() => setSdBenchOpen(false)} />}
+        {transferBenchOpen && (
+          <FileTransferBenchmarkModal onClose={() => setTransferBenchOpen(false)} />
+        )}
       </AppContainer>
     </ThemeProvider>
   );

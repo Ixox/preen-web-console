@@ -56,7 +56,8 @@ pipeline {
                     // The new version is simply the Jenkins build number
                     def newVersion = "0." + env.BUILD_NUMBER
 
-                    docker.build(IMAGE_NAME)
+                    // The build number is baked into the bundle for the footer.
+                    docker.build(IMAGE_NAME, "--build-arg BUILD_NUMBER=${env.BUILD_NUMBER} .")
 
                     // Tag with the build number
                     sh "docker tag ${IMAGE_NAME}:latest ${NEXUS_HOST}/${IMAGE_NAME}:${newVersion}"
@@ -83,7 +84,7 @@ pipeline {
                         // First deploy: the target folder does not exist yet.
                         // `bin/` is bind-mounted and must exist beforehand,
                         // otherwise Docker creates it owned by root.
-                        sh "ssh -o StrictHostKeyChecking=no ${DEPLOY_USER}@${DEPLOY_HOST} 'mkdir -p ~/${DEPLOY_DIR}/bin'"
+                        sh "ssh -o StrictHostKeyChecking=no ${DEPLOY_USER}@${DEPLOY_HOST} 'mkdir -p ~/${DEPLOY_DIR}/bin ~/${DEPLOY_DIR}/news'"
                         sh "scp -o StrictHostKeyChecking=no docker-compose.yaml ${DEPLOY_USER}@${DEPLOY_HOST}:./${DEPLOY_DIR}/"
                         sh """
                             ssh -o StrictHostKeyChecking=no ${DEPLOY_USER}@${DEPLOY_HOST} << END
