@@ -172,6 +172,11 @@ type FirmwareDumpState = 'header' | 'body' | 'crc' | 'ok' | null;
 
 const FILE_PUSH_MAX_BYTES = 32 * 1024 * 1024;
 const FILE_PUSH_CHUNK = 4096;
+/** Silence that marks the end of an abandoned screenshot. */
+const SHOT_QUIET_MS = 500;
+
+/** The screenshot started, then its image data could not be read. */
+class BrokenShotError extends Error {}
 
 type DumpState = 'header' | 'body' | 'trailer' | null;
 
@@ -573,9 +578,12 @@ export class Preenfm3Serial {
       if (!quiet) this.log('Screenshot: ' + (compressed ? 'compressed' : 'raw'), 'ok');
     } catch (e) {
       // A failed capture is not fatal: keep the connection and let the caller
-      // retry. The console screen shows the last good frame.
+      // retry. The console screen shows the last good frame. A broken image is
+      // logged even when quiet: it is what a user can report.
       const err = e as Error;
-      if (!quiet) this.log('Screenshot failed: ' + err.message, 'err');
+      if (!quiet || err instanceof BrokenShotError) {
+        this.log('Screenshot failed: ' + err.message, 'err');
+      }
     } finally {
       this.setBusy(false);
     }
@@ -1544,24 +1552,16 @@ export class Preenfm3Serial {
           this.fwDumpState = 'crc';
           continue;
         }
-        if (this.shotState === 'body') {
-          const body = await queue.readExactly(SHOT_BYTES, 10000);
-          this.setScreenshot({
-            width: SHOT_W,
-            height: SHOT_H,
-            rgba: decodeRawShot(body, SHOT_W, SHOT_H),
-          });
-          this.shotState = 'trailer';
-          continue;
-        }
-        if (this.shotState === 'rle') {
-          const packets = await this.readRle();
-          this.setScreenshot({
-            width: SHOT_W,
-            height: SHOT_H,
-            rgba: decodeRleShot(packets, SHOT_W, SHOT_H),
-          });
-          this.shotState = 'trailer';
+        if (this.shotState === 'body' || this.shotState === 'rle') {
+          try {
+            await this.readShot(queue, this.shotState);
+            this.shotState = 'trailer';
+          } catch (e) {
+            if (!this.connected || sid !== this.session) throw e;
+            // A broken image only fails the screenshot, not the whole reader.
+            await this.discardShot();
+            this.failShot(new BrokenShotError((e as Error).message));
+          }
           continue;
         }
         let line: string;
@@ -1581,17 +1581,45 @@ export class Preenfm3Serial {
     }
   }
 
-  private async readRle(): Promise<Uint8Array> {
+  private async readShot(queue: ByteQueue, encoding: 'body' | 'rle'): Promise<void> {
+    let rgba: ReturnType<typeof decodeRawShot>;
+    if (encoding === 'rle') {
+      rgba = decodeRleShot(await this.readRle(queue), SHOT_W, SHOT_H);
+    } else {
+      rgba = decodeRawShot(await queue.readExactly(SHOT_BYTES, 10000), SHOT_W, SHOT_H);
+    }
+    this.setScreenshot({ width: SHOT_W, height: SHOT_H, rgba });
+  }
+
+  /** Drop the rest of a broken image: read until the device goes quiet. */
+  private async discardShot(timeoutMs = 5000): Promise<void> {
     const queue = this.queue;
-    if (!queue) throw new Error('not connected');
+    if (!queue) return;
+    // The command timeout must not release the lock while bytes still arrive.
+    if (this.shotTimer !== null) clearTimeout(this.shotTimer);
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      try {
+        await queue.readAvailable(SHOT_QUIET_MS);
+      } catch {
+        break;
+      }
+    }
+    queue.clear();
+  }
+
+  private async readRle(queue: ByteQueue): Promise<Uint8Array> {
     const total = SHOT_W * SHOT_H;
     const chunks: Uint8Array[] = [];
     let size = 0;
     let pixel = 0;
+    const where = () => `(packet ${chunks.length + 1}, pixel ${pixel})`;
     while (pixel < total) {
-      const packet = await queue.readExactly(3, 10000);
+      const packet = await queue.readExactly(3, 10000).catch((e: Error) => {
+        throw new Error(`${e.message} ${where()}`);
+      });
       const count = packet[0];
-      if (count === 0) throw new Error('bad RLE count');
+      if (count === 0) throw new Error(`bad RLE count ${where()}`);
       chunks.push(packet);
       size += 3;
       pixel += count;
