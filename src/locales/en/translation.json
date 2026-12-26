@@ -12,7 +12,7 @@
     "apply": "Apply",
     "off": "Off",
     "noPatch": "No patch loaded",
-    "deployedOn": "Version deployed on"
+    "deployedOn": "v{{version}} deployed on"
   },
   "lfo": {
     "title": "LFO {{number}}",
@@ -350,9 +350,9 @@
       "title": "Patch Slots",
       "emptySlot": "Click an empty slot to capture the current patch.",
       "filledSlot": "Click a filled slot to reveal its actions.",
-      "load": "↓ Load — loads the patch into the editor.",
-      "sendAB": "→ A / → B — sends the patch to the Breeder as Parent A or B.",
-      "clear": "× — clears the slot.",
+      "load": "↓ Load - loads the patch into the editor.",
+      "sendAB": "→ A / → B - sends the patch to the Breeder as Parent A or B.",
+      "clear": "× - clears the slot.",
       "close": "Close"
     }
   },
@@ -385,7 +385,7 @@
   },
   "spectrogram": {
     "title": "Audio Spectrogram",
-    "badgeCh": "{{count}} ch — listening ch {{ch}}",
+    "badgeCh": "{{count}} ch - listening ch {{ch}}",
     "deviceLabel": "Audio input device",
     "deviceDefault": "Default (click Start to enumerate)",
     "deviceInput": "Input {{n}}",
@@ -397,7 +397,7 @@
     "warnTitle_one": "⚠ Browser limited to {{count}} channel (requested 4)",
     "warnTitle_other": "⚠ Browser limited to {{count}} channels (requested 4)",
     "warnDismissTitle": "Do not show again",
-    "warnBody": "WebRTC caps audio capture at 2 channels per device. Inputs 3–4 of your interface cannot be reached directly — they must be exposed as a separate virtual device at the OS level.",
+    "warnBody": "WebRTC caps audio capture at 2 channels per device. Inputs 3–4 of your interface cannot be reached directly - they must be exposed as a separate virtual device at the OS level.",
     "helpShow": "▼ How to access inputs 3-4 on Linux (PipeWire)",
     "helpHide": "▲ Hide setup instructions",
     "canvasAriaLabel": "Real-time frequency spectrogram",
@@ -405,7 +405,7 @@
     "start": "▶ Start Listening",
     "fullscreen": "Full Screen",
     "exitFullscreen": "Exit Full Screen",
-    "statusLive": "Live — capturing audio",
+    "statusLive": "Live - capturing audio",
     "statusStopped": "Stopped",
     "errorAccess": "Audio access denied or unavailable: {{msg}}",
     "helpPanel": {
@@ -417,7 +417,7 @@
       "step3Title": "Create a loopback source for inputs 3-4",
       "step3Suffix": "(run once per session, or add to autostart):",
       "step3Note": "Replace AUX2 AUX3 with the actual channel names reported by pw-cli (may be AUX0 AUX1 depending on driver numbering).",
-      "step4": "Click ↺ Refresh — \"Saffire Inputs 3-4\" will appear in the device list above.",
+      "step4": "Click ↺ Refresh - \"Saffire Inputs 3-4\" will appear in the device list above.",
       "permanent": "For a permanent setup, save the loopback config in"
     }
   },
@@ -517,7 +517,7 @@
     "missingFolder": "The {{dir}} folder does not exist on the device.",
     "noFiles": "No {{ext}} files in {{dir}}",
     "pushing": "Pushing {{name}}…",
-    "pushingBatch": "Pushing {{index}}/{{count}} — {{name}}…",
+    "pushingBatch": "Pushing {{index}}/{{count}} - {{name}}…",
     "pushed": "Pushed {{name}}",
     "pushedMany": "Pushed {{count}} files",
     "pushFailed": "Push failed: {{msg}}",
@@ -527,7 +527,7 @@
     "pushWrongExtMany": "Only {{ext}} files can be pushed. Nothing was uploaded. Rejected: {{names}}",
     "pushBadName": "File names must be 8.3 (8 characters max, 3 for the extension). Nothing was uploaded. Rejected: {{names}}",
     "pulling": "Pulling {{name}}…",
-    "pullingBatch": "Pulling {{index}}/{{count}} — {{name}}…",
+    "pullingBatch": "Pulling {{index}}/{{count}} - {{name}}…",
     "pulled": "Downloaded {{name}}",
     "pulledMany": "Downloaded {{count}} files",
     "pullFailed": "Pull failed: {{msg}}",
@@ -547,7 +547,7 @@
     "deleteConfirmBody": "The file {{name}} will be downloaded to your computer, then deleted from the device SD card.",
     "deleteConfirmBodyMany": "These {{count}} files will be downloaded to your computer, then deleted from the device SD card.",
     "deleting": "Deleting {{name}}…",
-    "deletingBatch": "Deleting {{index}}/{{count}} — {{name}}…",
+    "deletingBatch": "Deleting {{index}}/{{count}} - {{name}}…",
     "deleted": "Deleted {{name}}",
     "deletedMany": "Deleted {{count}} files",
     "deleteFailed": "Delete failed: {{msg}}",
@@ -571,11 +571,11 @@
     "flash": "Flash",
     "flashing": "Flashing…",
     "updating": "Updating…",
-    "fileDetail": "{{name}} — {{size}} KB",
+    "fileDetail": "{{name}} - {{size}} KB",
     "uploadingDetail": "Uploading… {{loaded}} / {{total}} KB",
     "uploadedDetail": "Uploaded to the SD card",
-    "progress": "{{pct}} % — {{loaded}} / {{total}} KB",
-    "done": "Firmware sent. The device reboots into the bootloader and flashes it — reconnect when it is back.",
+    "progress": "{{pct}} % - {{loaded}} / {{total}} KB",
+    "done": "Firmware sent. The device reboots into the bootloader and flashes it - reconnect when it is back.",
     "wrongExtension": "Please choose a .bin firmware file.",
     "tooLarge": "Firmware is too large ({{size}} KB). Maximum is {{max}} KB.",
     "bundledFailed": "Could not load the bundled firmware ({{msg}})."
@@ -597,8 +597,8 @@
     "done": "Bootloader flashed. Don't forget to disconnect the boot0 jumper if you used it.",
     "bundledFailed": "Could not load the bundled bootloader ({{msg}}).",
     "fromFile": "From file",
-    "fileDetail": "{{name}} — {{size}} KB",
-    "progress": "{{pct}} % — {{loaded}} / {{total}} KB"
+    "fileDetail": "{{name}} - {{size}} KB",
+    "progress": "{{pct}} % - {{loaded}} / {{total}} KB"
   },
   "upgradeV1V2": {
     "title": "Upgrade V1 to V2",
@@ -615,9 +615,9 @@
     "selectDfu": "Select DFU",
     "flash": "Flash !",
     "flashing": "Flashing…",
-    "progress": "{{pct}} % — {{loaded}} / {{total}} KB",
+    "progress": "{{pct}} % - {{loaded}} / {{total}} KB",
     "noWebUsb": "WebUSB is not available in this browser. Use Chrome or Edge over https or localhost.",
-    "missingImages": "Missing in bin/: {{names}}. The upgrade needs the newest p3_boot_*.bin and p3_firmware_min.bin.",
+    "missingImages": "Missing in bin/: {{names}}. The upgrade needs the newest p3_boot_*.bin and the newest p3_*_small.bin.",
     "done": "The minimal firmware is flashed, so your preenfm3 can now communicate with the console. Go to the home page, connect, then use “Firmware flash” to install the real firmware."
   },
   "transferBenchmark": {
@@ -641,6 +641,6 @@
     "crcFailed": "CRC verification failed",
     "deleteFailed": "Could not delete {{path}}: {{msg}}",
     "deleted": "{{path}} deleted.",
-    "progress": "{{pct}} % — {{loaded}} / {{total}} MB"
+    "progress": "{{pct}} % - {{loaded}} / {{total}} MB"
   }
 }

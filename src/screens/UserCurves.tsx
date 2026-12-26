@@ -46,7 +46,7 @@ const curveColor = (kind: 'wave' | 'env') => (kind === 'wave' ? WAVE_COLOR : ENV
 const curveTitle = (curve: UserCurveDef) => {
   const n = curve.id.replace(/\D/g, '');
   if (curve.group === 'builtin') {
-    return `Built-in waveform ${n} — ${curve.label}`;
+    return `Built-in waveform ${n} - ${curve.label}`;
   }
   return curve.kind === 'wave' ? `Oscillator User ${n}` : `Envelope User ${n}`;
 };
@@ -1086,14 +1086,14 @@ export function UserCurves() {
           <BuiltinHint>
             {t(
               'user.builtinHintLive',
-              'Built-in waveforms are live RAM only — pushes are lost on reboot.',
+              'Built-in waveforms are live RAM only - pushes are lost on reboot.',
             )}
             {active.target === 41 && (
               <>
                 {' '}
                 {t(
                   'user.builtinHintShared',
-                  'Target 41 is shared with the LFO and FX (distortion, BP filter) — changing it affects those too.',
+                  'Target 41 is shared with the LFO and FX (distortion, BP filter) - changing it affects those too.',
                 )}
               </>
             )}
@@ -1106,7 +1106,7 @@ export function UserCurves() {
             <EnvWarning>
               {t(
                 'user.envWarning',
-                'Envelope must start at 0% and end at 100% — use Anchor to fix',
+                'Envelope must start at 0% and end at 100% - use Anchor to fix',
               )}
             </EnvWarning>
           )}

@@ -147,7 +147,7 @@ export const useMidiActions = (enabled = USE_MIDI_DEVICE) => {
         if (import.meta.env.DEV) {
           // Générer la fixture en conservant l'ordre exact de réception des NRPN (aucun tri ni regroupement)
           const fixtureData = {
-            description: `${stats.name || 'patch'} — ${new Date().toISOString().slice(0, 10)}`,
+            description: `${stats.name || 'patch'} - ${new Date().toISOString().slice(0, 10)}`,
             nrpns: parserRef.current.getRawNRPNs(),
             expected: {
               name: patch.name,

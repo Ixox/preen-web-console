@@ -245,8 +245,8 @@ export function BankOrganizerPanel() {
 
             <h3>{t('patchManager.help.saveTitle')}</h3>
             <ul>
-              <li><strong>{t('patchManager.help.saveLabel')}</strong> — {t('patchManager.help.saveOverwriteDesc')}</li>
-              <li><strong>{t('patchManager.help.saveAsLabel')}</strong> — {t('patchManager.help.saveAsDesc')}</li>
+              <li><strong>{t('patchManager.help.saveLabel')}</strong> - {t('patchManager.help.saveOverwriteDesc')}</li>
+              <li><strong>{t('patchManager.help.saveAsLabel')}</strong> - {t('patchManager.help.saveAsDesc')}</li>
             </ul>
 
             <h3>{t('patchManager.help.browserReqTitle')}</h3>
@@ -254,9 +254,9 @@ export function BankOrganizerPanel() {
               {t('patchManager.help.browserReqDesc')}
             </p>
             <ul>
-              <li><strong>Chrome / Edge</strong> — {t('patchManager.help.chromeDesc')}</li>
-              <li><strong>Brave</strong> — {t('patchManager.help.braveDesc')}</li>
-              <li><strong>Firefox / Safari</strong> — {t('patchManager.help.firefoxDesc')}</li>
+              <li><strong>Chrome / Edge</strong> - {t('patchManager.help.chromeDesc')}</li>
+              <li><strong>Brave</strong> - {t('patchManager.help.braveDesc')}</li>
+              <li><strong>Firefox / Safari</strong> - {t('patchManager.help.firefoxDesc')}</li>
             </ul>
             <HelpCloseBtn onClick={() => setShowHelp(false)}>{t('patchManager.help.close')}</HelpCloseBtn>
           </HelpPanel>

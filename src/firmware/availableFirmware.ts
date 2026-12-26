@@ -4,25 +4,36 @@
  * browser lists it at runtime, so a new image shows up without rebuilding
  * anything.
  *
- * Names follow the release convention `<kind>_<major>_<minor>.bin`:
+ * Names follow the release convention `<kind>_<major>_<minor>[letter].bin`:
  * `p3_1_99.bin` is an application firmware, `p3_boot_1_10.bin` a bootloader.
+ * A letter marks a revision of a version: `p3_1_99b.bin` is newer than
+ * `p3_1_99.bin`. The `_small` suffix (`p3_1_99_small.bin`) is the minimal build
+ * of a version, only used by the V1 → V2 upgrade.
  */
 
 export interface AvailableFirmware {
   file: string;
   major: number;
   minor: number;
+  /** Lowercase revision letter, empty when the name has none. */
+  revision: string;
   /** Last modification time of the file, in epoch milliseconds. */
   mtime?: number | null;
 }
 
-const FIRMWARE_FILE_RE = /^p3_(\d+)_(\d+)\.bin$/i;
-const BOOTLOADER_FILE_RE = /^p3_boot_(\d+)_(\d+)\.bin$/i;
+const FIRMWARE_FILE_RE = /^p3_(\d+)_(\d+)([a-z]?)\.bin$/i;
+const SMALL_FIRMWARE_FILE_RE = /^p3_(\d+)_(\d+)([a-z]?)_small\.bin$/i;
+const BOOTLOADER_FILE_RE = /^p3_boot_(\d+)_(\d+)([a-z]?)\.bin$/i;
 
 function parseVersionedFile(re: RegExp, name: string): AvailableFirmware | null {
   const match = re.exec(name);
   if (!match) return null;
-  return { file: name, major: Number(match[1]), minor: Number(match[2]) };
+  return {
+    file: name,
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    revision: match[3].toLowerCase(),
+  };
 }
 
 export function parseFirmwareFile(name: string): AvailableFirmware | null {
@@ -33,7 +44,10 @@ export function parseBootloaderFile(name: string): AvailableFirmware | null {
   return parseVersionedFile(BOOTLOADER_FILE_RE, name);
 }
 
-/** Highest `major`, then highest `minor`. Compared numerically, not as text. */
+/**
+ * Highest `major`, then highest `minor` (both compared numerically, not as
+ * text), then highest revision letter.
+ */
 function pickLatest(
   names: readonly string[],
   parse: (name: string) => AvailableFirmware | null,
@@ -45,7 +59,8 @@ function pickLatest(
     if (
       !latest ||
       fw.major > latest.major ||
-      (fw.major === latest.major && fw.minor > latest.minor)
+      (fw.major === latest.major && fw.minor > latest.minor) ||
+      (fw.major === latest.major && fw.minor === latest.minor && fw.revision > latest.revision)
     ) {
       latest = fw;
     }
@@ -61,8 +76,12 @@ export function pickLatestBootloader(names: readonly string[]): AvailableFirmwar
   return pickLatest(names, parseBootloaderFile);
 }
 
+export function pickLatestSmallFirmware(names: readonly string[]): AvailableFirmware | null {
+  return pickLatest(names, (name) => parseVersionedFile(SMALL_FIRMWARE_FILE_RE, name));
+}
+
 export function formatFirmwareVersion(fw: AvailableFirmware): string {
-  return `${fw.major}.${fw.minor}`;
+  return `${fw.major}.${fw.minor}${fw.revision}`;
 }
 
 /** Localised date of the image ("12 décembre 2026"), or null when unknown. */

@@ -606,7 +606,7 @@ export default function ReorderingComponent({ bankData, fileName, onClose }: Pro
     <Overlay onClick={(e) => e.target === e.currentTarget && onClose()}>
       <Panel>
         <Header>
-          <Title>Réorganiser la bank — {fileName}</Title>
+          <Title>Réorganiser la bank - {fileName}</Title>
           <Hint $dragging={isDragging}>
             {isDragging
               ? 'Déposez sur la position cible...'
@@ -638,7 +638,7 @@ export default function ReorderingComponent({ bankData, fileName, onClose }: Pro
                 onDragEnd={handleDragEnd}
                 onDoubleClick={() => beginEdit(idx)}
                 onContextMenu={(e) => handleContextMenu(e, idx)}
-                title={`Position ${idx + 1} — double-clic pour renommer, clic-droit pour importer/exporter`}
+                title={`Position ${idx + 1} - double-clic pour renommer, clic-droit pour importer/exporter`}
               >
                 <SlotIndex>{idx + 1}</SlotIndex>
                 {isEditing ? (

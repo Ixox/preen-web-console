@@ -227,7 +227,7 @@ export function FirmwareDumpModal({ onClose }: { onClose: () => void }) {
             <ProgressFill $pct={pct} />
           </ProgressTrack>
           <Percent>
-            {pct.toFixed(0)} % — {(progress.loaded / (1024 * 1024)).toFixed(2)} /{' '}
+            {pct.toFixed(0)} % - {(progress.loaded / (1024 * 1024)).toFixed(2)} /{' '}
             {(progress.total / (1024 * 1024)).toFixed(2)} MB
           </Percent>
 

@@ -208,6 +208,9 @@ export function UpgradeV1V2Modal({ onClose }: { onClose: () => void }) {
                   {def.key === 'flash' && phase !== 'intro' ? (
                     <StepDetail>
                       {t(IMAGE_KEYS[imageIndex] ?? IMAGE_KEYS[0])}
+                      {sources?.ok
+                        ? `: ${imageIndex === 0 ? sources.bootloaderFile : sources.firmwareFile}`
+                        : null}
                     </StepDetail>
                   ) : null}
                 </StepItem>

@@ -9,15 +9,25 @@ import {
   parseFirmwareListing,
   pickLatestBootloader,
   pickLatestFirmware,
+  pickLatestSmallFirmware,
 } from '../availableFirmware';
 
 describe('parseFirmwareFile', () => {
   it('parses a release image', () => {
-    expect(parseFirmwareFile('p3_1_99.bin')).toEqual({ file: 'p3_1_99.bin', major: 1, minor: 99 });
+    expect(parseFirmwareFile('p3_1_99.bin')).toEqual({ file: 'p3_1_99.bin', major: 1, minor: 99, revision: '' });
   });
 
   it('is case insensitive', () => {
-    expect(parseFirmwareFile('P3_2_4.BIN')).toEqual({ file: 'P3_2_4.BIN', major: 2, minor: 4 });
+    expect(parseFirmwareFile('P3_2_4.BIN')).toEqual({ file: 'P3_2_4.BIN', major: 2, minor: 4, revision: '' });
+  });
+
+  it('parses a revision letter, lowercased', () => {
+    expect(parseFirmwareFile('P3_1_99C.bin')).toEqual({
+      file: 'P3_1_99C.bin',
+      major: 1,
+      minor: 99,
+      revision: 'c',
+    });
   });
 
   it('rejects bootloader images', () => {
@@ -38,6 +48,7 @@ describe('parseBootloaderFile', () => {
       file: 'p3_boot_1_10.bin',
       major: 1,
       minor: 10,
+      revision: '',
     });
   });
 
@@ -63,8 +74,29 @@ describe('pickLatestFirmware', () => {
     expect(pickLatestFirmware(['p3_1_99.bin', 'p3_1_100.bin'])?.file).toBe('p3_1_100.bin');
   });
 
+  it('ranks revision letters between two minors', () => {
+    expect(pickLatestFirmware(['p3_1_99b.bin', 'p3_1_99.bin'])?.file).toBe('p3_1_99b.bin');
+    expect(pickLatestFirmware(['p3_1_99b.bin', 'P3_1_99C.bin'])?.file).toBe('P3_1_99C.bin');
+    expect(pickLatestFirmware(['p3_1_99c.bin', 'p3_1_100.bin'])?.file).toBe('p3_1_100.bin');
+  });
+
   it('ignores bootloader images even when their version is higher', () => {
     expect(pickLatestFirmware(['p3_1_99.bin', 'p3_boot_9_9.bin'])?.file).toBe('p3_1_99.bin');
+  });
+});
+
+describe('pickLatestSmallFirmware', () => {
+  it('picks the highest _small version only', () => {
+    const names = ['p3_1_99b_small.bin', 'P3_1_99_small.bin', 'p3_2_0.bin', 'p3_boot_9_9.bin'];
+    expect(pickLatestSmallFirmware(names)?.file).toBe('p3_1_99b_small.bin');
+  });
+
+  it('returns null without a _small image', () => {
+    expect(pickLatestSmallFirmware(['p3_1_99.bin', 'p3_firmware_min.bin'])).toBeNull();
+  });
+
+  it('is never offered as a regular firmware', () => {
+    expect(pickLatestFirmware(['p3_1_99_small.bin'])).toBeNull();
   });
 });
 
@@ -88,9 +120,13 @@ describe('pickLatestBootloader', () => {
 });
 
 describe('formatFirmwareVersion', () => {
+  it('keeps the revision letter', () => {
+    expect(formatFirmwareVersion(parseFirmwareFile('p3_1_99b.bin')!)).toBe('1.99b');
+  });
+
   it('renders major.minor', () => {
-    expect(formatFirmwareVersion({ file: 'p3_1_99.bin', major: 1, minor: 99 })).toBe('1.99');
-    expect(formatFirmwareVersion({ file: 'p3_2_0.bin', major: 2, minor: 0 })).toBe('2.0');
+    expect(formatFirmwareVersion({ file: 'p3_1_99.bin', major: 1, minor: 99, revision: '' })).toBe('1.99');
+    expect(formatFirmwareVersion({ file: 'p3_2_0.bin', major: 2, minor: 0, revision: '' })).toBe('2.0');
   });
 });
 
@@ -155,13 +191,13 @@ describe('formatFirmwareLabel', () => {
   it('appends the date in parentheses', () => {
     expect(
       formatFirmwareLabel(
-        { file: 'p3_1_99.bin', major: 1, minor: 99, mtime: Date.UTC(2026, 11, 12, 10) },
+        { file: 'p3_1_99.bin', major: 1, minor: 99, revision: '', mtime: Date.UTC(2026, 11, 12, 10) },
         'fr',
       ),
     ).toBe('1.99 (12 décembre 2026)');
   });
 
   it('falls back to the bare version without a date', () => {
-    expect(formatFirmwareLabel({ file: 'p3_1_99.bin', major: 1, minor: 99 }, 'fr')).toBe('1.99');
+    expect(formatFirmwareLabel({ file: 'p3_1_99.bin', major: 1, minor: 99, revision: '' }, 'fr')).toBe('1.99');
   });
 });

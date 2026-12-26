@@ -12,7 +12,7 @@
     "apply": "Appliquer",
     "off": "Désactivé",
     "noPatch": "Aucun patch chargé",
-    "deployedOn": "Version déployée le"
+    "deployedOn": "v{{version}} déployée le"
   },
   "lfo": {
     "title": "LFO {{number}}",
@@ -350,9 +350,9 @@
       "title": "Slots de patches",
       "emptySlot": "Cliquer sur un slot vide capture le patch courant.",
       "filledSlot": "Cliquer sur un slot rempli affiche ses actions.",
-      "load": "↓ Charger — charge le patch dans l'éditeur.",
-      "sendAB": "→ A / → B — envoie le patch au Breeder comme Parent A ou B.",
-      "clear": "× — vide le slot.",
+      "load": "↓ Charger - charge le patch dans l'éditeur.",
+      "sendAB": "→ A / → B - envoie le patch au Breeder comme Parent A ou B.",
+      "clear": "× - vide le slot.",
       "close": "Fermer"
     }
   },
@@ -385,7 +385,7 @@
   },
   "spectrogram": {
     "title": "Spectrogramme Audio",
-    "badgeCh": "{{count}} ch — écoute ch {{ch}}",
+    "badgeCh": "{{count}} ch - écoute ch {{ch}}",
     "deviceLabel": "Interface audio",
     "deviceDefault": "Par défaut (cliquer Démarrer pour lister)",
     "deviceInput": "Entrée {{n}}",
@@ -397,7 +397,7 @@
     "warnTitle_one": "⚠ Navigateur limité à {{count}} canal (demandé : 4)",
     "warnTitle_other": "⚠ Navigateur limité à {{count}} canaux (demandé : 4)",
     "warnDismissTitle": "Ne plus afficher",
-    "warnBody": "WebRTC limite la capture audio à 2 canaux par périphérique. Les entrées 3–4 de votre interface ne sont pas accessibles directement — elles doivent être exposées comme un périphérique virtuel séparé au niveau de l'OS.",
+    "warnBody": "WebRTC limite la capture audio à 2 canaux par périphérique. Les entrées 3–4 de votre interface ne sont pas accessibles directement - elles doivent être exposées comme un périphérique virtuel séparé au niveau de l'OS.",
     "helpShow": "▼ Accéder aux entrées 3-4 sur Linux (PipeWire)",
     "helpHide": "▲ Masquer les instructions",
     "canvasAriaLabel": "Spectrogramme fréquentiel en temps réel",
@@ -405,7 +405,7 @@
     "start": "▶ Démarrer l'écoute",
     "fullscreen": "Plein écran",
     "exitFullscreen": "Quitter plein écran",
-    "statusLive": "En cours — capture audio active",
+    "statusLive": "En cours - capture audio active",
     "statusStopped": "Arrêté",
     "errorAccess": "Accès audio refusé ou indisponible : {{msg}}",
     "helpPanel": {
@@ -417,7 +417,7 @@
       "step3Title": "Créer une source loopback pour les entrées 3-4",
       "step3Suffix": "(à exécuter une fois par session, ou à ajouter au démarrage) :",
       "step3Note": "Remplacez AUX2 AUX3 par les noms de canaux réels indiqués par pw-cli (peut être AUX0 AUX1 selon la numérotation du driver).",
-      "step4": "Cliquez ↺ Actualiser — « Saffire Inputs 3-4 » apparaît dans la liste ci-dessus.",
+      "step4": "Cliquez ↺ Actualiser - « Saffire Inputs 3-4 » apparaît dans la liste ci-dessus.",
       "permanent": "Pour une configuration permanente, enregistrez la config loopback dans"
     }
   },
@@ -517,7 +517,7 @@
     "missingFolder": "Le dossier {{dir}} n'existe pas sur l'appareil.",
     "noFiles": "Aucun fichier {{ext}} dans {{dir}}",
     "pushing": "Envoi de {{name}}…",
-    "pushingBatch": "Envoi {{index}}/{{count}} — {{name}}…",
+    "pushingBatch": "Envoi {{index}}/{{count}} - {{name}}…",
     "pushed": "{{name}} envoyé",
     "pushedMany": "{{count}} fichiers envoyés",
     "pushFailed": "Échec de l'envoi : {{msg}}",
@@ -527,7 +527,7 @@
     "pushWrongExtMany": "Seuls les fichiers {{ext}} peuvent être envoyés. Rien n'a été envoyé. Refusés : {{names}}",
     "pushBadName": "Les noms de fichier doivent être en 8.3 (8 caractères max, 3 pour l'extension). Rien n'a été envoyé. Refusés : {{names}}",
     "pulling": "Récupération de {{name}}…",
-    "pullingBatch": "Récupération {{index}}/{{count}} — {{name}}…",
+    "pullingBatch": "Récupération {{index}}/{{count}} - {{name}}…",
     "pulled": "{{name}} téléchargé",
     "pulledMany": "{{count}} fichiers téléchargés",
     "pullFailed": "Échec de la récupération : {{msg}}",
@@ -547,7 +547,7 @@
     "deleteConfirmBody": "Le fichier {{name}} sera téléchargé sur votre ordinateur, puis supprimé de la carte SD.",
     "deleteConfirmBodyMany": "Ces {{count}} fichiers seront téléchargés sur votre ordinateur, puis supprimés de la carte SD.",
     "deleting": "Suppression de {{name}}…",
-    "deletingBatch": "Suppression {{index}}/{{count}} — {{name}}…",
+    "deletingBatch": "Suppression {{index}}/{{count}} - {{name}}…",
     "deleted": "{{name}} supprimé",
     "deletedMany": "{{count}} fichiers supprimés",
     "deleteFailed": "Échec de la suppression : {{msg}}",
@@ -571,11 +571,11 @@
     "flash": "Flasher",
     "flashing": "Flashage…",
     "updating": "Envoi…",
-    "fileDetail": "{{name}} — {{size}} Ko",
+    "fileDetail": "{{name}} - {{size}} Ko",
     "uploadingDetail": "Envoi… {{loaded}} / {{total}} Ko",
     "uploadedDetail": "Envoyé sur la carte SD",
-    "progress": "{{pct}} % — {{loaded}} / {{total}} Ko",
-    "done": "Firmware envoyé. L'appareil redémarre dans le bootloader et le flashe — reconnectez-vous quand il est de retour.",
+    "progress": "{{pct}} % - {{loaded}} / {{total}} Ko",
+    "done": "Firmware envoyé. L'appareil redémarre dans le bootloader et le flashe - reconnectez-vous quand il est de retour.",
     "wrongExtension": "Choisissez un fichier de firmware .bin.",
     "tooLarge": "Firmware trop volumineux ({{size}} Ko). Le maximum est {{max}} Ko.",
     "bundledFailed": "Impossible de charger le firmware embarqué ({{msg}})."
@@ -597,8 +597,8 @@
     "done": "Bootloader flashé. N'oubliez pas de retirer le cavalier boot0 si vous l'avez utilisé.",
     "bundledFailed": "Impossible de charger le bootloader embarqué ({{msg}}).",
     "fromFile": "Depuis un fichier",
-    "fileDetail": "{{name}} — {{size}} Ko",
-    "progress": "{{pct}} % — {{loaded}} / {{total}} Ko"
+    "fileDetail": "{{name}} - {{size}} Ko",
+    "progress": "{{pct}} % - {{loaded}} / {{total}} Ko"
   },
   "upgradeV1V2": {
     "title": "Mise à jour V1 vers V2",
@@ -615,9 +615,9 @@
     "selectDfu": "Sélectionner le DFU",
     "flash": "Flasher !",
     "flashing": "Flashage…",
-    "progress": "{{pct}} % — {{loaded}} / {{total}} Ko",
+    "progress": "{{pct}} % - {{loaded}} / {{total}} Ko",
     "noWebUsb": "WebUSB n'est pas disponible dans ce navigateur. Utilisez Chrome ou Edge en https ou sur localhost.",
-    "missingImages": "Absent de bin/ : {{names}}. La mise à jour a besoin du dernier p3_boot_*.bin et de p3_firmware_min.bin.",
+    "missingImages": "Absent de bin/ : {{names}}. La mise à jour a besoin du dernier p3_boot_*.bin et du dernier p3_*_small.bin.",
     "done": "Le firmware minimal est flashé : la console peut maintenant communiquer avec le PreenFM3. Revenez à la page principale, connectez-vous, puis utilisez « Flash firmware » pour installer le vrai firmware."
   },
   "transferBenchmark": {
@@ -641,6 +641,6 @@
     "crcFailed": "Vérification CRC en échec",
     "deleteFailed": "Impossible de supprimer {{path}} : {{msg}}",
     "deleted": "{{path}} supprimé.",
-    "progress": "{{pct}} % — {{loaded}} / {{total}} Mo"
+    "progress": "{{pct}} % - {{loaded}} / {{total}} Mo"
   }
 }

@@ -29,7 +29,9 @@ let newsLoaded = false;
 /** Print one announcement in the console, date heading first. */
 function logNews(date: number, markdown: string): void {
   const serial = getPreenfm3Serial();
-  serial.logLocal(`— ${formatNewsDate(date)} —`, 'title');
+  serial.logLocal('');
+  serial.logLocal(`- ${formatNewsDate(date)} -`, 'date');
+  serial.logLocal('');
   for (const line of markdownToLogLines(markdown)) {
     serial.logLocal(line.text, line.level);
   }
@@ -346,7 +348,7 @@ function logLineColor(text: string, level: LogEntry['level']): string {
   if (text.startsWith('dir ')) return LOG_CYAN;
   if (text.startsWith('d ')) return LOG_BLUE;
   if (text.startsWith('f ')) return LOG_LIGHT_BLUE;
-  if (level === 'title') return LOG_LIGHT_BLUE;
+  if (level === 'title' || level === 'date') return LOG_LIGHT_BLUE;
   if (level === 'ok') return LOG_GREEN;
   if (level === 'warn') return LOG_YELLOW;
   if (level === 'err') return LOG_RED;
@@ -359,6 +361,13 @@ const LogLine = styled.span<{ $color: string }>`
   /* An empty line is a paragraph separator: keep its height. */
   min-height: 1.45em;
   color: ${(p) => p.$color};
+
+  /* News date heading: a band across the whole log, padding included. */
+  &[data-level='date'] {
+    margin: 0 -10px;
+    padding: 2px 10px;
+    background: #1d3354;
+  }
 `;
 
 /** Deploy stamp, under the log box. */
@@ -439,7 +448,7 @@ const ConsoleLog = memo(function ConsoleLog({ log }: { log: LogEntry[] }) {
   return (
     <>
       {log.map((entry, i) => (
-        <LogLine key={i} $color={logLineColor(entry.text, entry.level)}>
+        <LogLine key={i} data-level={entry.level} $color={logLineColor(entry.text, entry.level)}>
           {entry.text}
         </LogLine>
       ))}
@@ -514,13 +523,13 @@ export function Preenfm3Console() {
     meters,
   } = state;
 
-  // First init message: the three newest announcements, once per page load.
+  // First init message: the three newest announcements, newest last, once per page load.
   // The rest are listed under the console and printed on click.
   useEffect(() => {
     if (newsLoaded) return;
     newsLoaded = true;
     void loadLatestNews().then((entries) => {
-      for (const entry of entries) logNews(entry.date, entry.markdown);
+      for (const entry of [...entries].reverse()) logNews(entry.date, entry.markdown);
     });
     void listNews().then((all) => setOlderNews(all.slice(NEWS_ON_STARTUP)));
   }, []);
@@ -779,12 +788,12 @@ export function Preenfm3Console() {
           </LogBox>
 
           <DeployLine>
-            {t('common.deployedOn', 'Version deployed on')}{' '}
+            {t('common.deployedOn', 'v{{version}} deployed on', { version: __APP_VERSION__ })}{' '}
             {new Date(__APP_BUILD_TIME__).toLocaleString(i18n.language, {
               dateStyle: 'medium',
               timeStyle: 'short',
             })}
-            {__APP_BUILD_NUMBER__ ? ` — build ${__APP_BUILD_NUMBER__}` : ''}
+            {__APP_BUILD_NUMBER__ ? ` - build ${__APP_BUILD_NUMBER__}` : ''}
           </DeployLine>
         </Panel>
 

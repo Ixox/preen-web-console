@@ -200,7 +200,7 @@ export function sendCC(controller: number, value: number, channel: number = curr
   // Block sustain pedal (CC 64 = hold pedal).  This app never needs to send
   // it; an accidental CC 64 would lock notes in sustain on the PreenFM3.
   if (controller === MIDI_CC.HOLD_PEDAL) {
-    console.warn('🚫 Blocked CC 64 (hold pedal) — never sent from the editor');
+    console.warn('🚫 Blocked CC 64 (hold pedal) - never sent from the editor');
     return;
   }
 

@@ -38,7 +38,7 @@ const PREFILTER = [{ usbVendorId: 0x0483, usbProductId: 0x5723 }];
 
 const encoder = new TextEncoder();
 
-export type LogLevel = '' | 'ok' | 'warn' | 'err' | 'debug' | 'title';
+export type LogLevel = '' | 'ok' | 'warn' | 'err' | 'debug' | 'title' | 'date';
 export type ConnLevel = 'muted' | 'ok' | 'err';
 
 export interface LogEntry {

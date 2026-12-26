@@ -83,12 +83,12 @@ editor is a view over the current patch.
 | `src/midi/` | MIDI/NRPN backend: transport, NRPN encode/decode, patch serialization, capabilities, MIDI-specific UI. |
 | `src/serial/` | USB-console backend: serial connection, console protocol, parameter table, parsing, patch sync hooks. |
 | `src/params/` | Protocol-neutral enums, ranges, scaling, firmware constants and the capability model. No wire addresses should leak out of here. |
-| `src/firmware/` | Images offered by the flash dialogs: `availableFirmware.ts` (pure parsing/version selection of `p3_<major>_<minor>.bin` and `p3_boot_<major>_<minor>.bin`) and `firmwareFiles.ts` (lists `bin/` at runtime, fetches the bytes, plus the fixed `p3_firmware_min.bin` used by the V1→V2 upgrade). `bin/` is not in git: it is bind-mounted from the host — see `doc/docker_deployment.md`. |
+| `src/firmware/` | Images offered by the flash dialogs: `availableFirmware.ts` (pure parsing/version selection of `p3_<major>_<minor>[letter].bin` and `p3_boot_<major>_<minor>[letter].bin`) and `firmwareFiles.ts` (lists `bin/` at runtime, fetches the bytes, plus the newest `p3_<major>_<minor>[letter]_small.bin` used by the V1→V2 upgrade). `bin/` is not in git: it is bind-mounted from the host — see `doc/docker_deployment.md`. |
 | `src/algo/` | The 32 FM algorithm definitions plus SVG rendering and IM-index math. |
 | `src/types/` | Domain TypeScript types (`patch`, `adsr`, `lfo`, `modulation`, `waveform`, …). |
 | `src/theme/` | Dark/light themes, global styles, fonts, layout widths, theme store/toggle. |
 | `src/utils/` | Pure helpers: genetic algorithm, envelope curves, waveform sampling, patch names, file manager, debug. |
-| `src/news/` | `news.ts`: parses `announce_DD_MM_YYYY.md` names, sorts them newest first, converts Markdown to console lines, and lists/fetches `news/` at runtime. The console prints the three newest on load and lists the older ones under the log. |
+| `src/news/` | `news.ts`: parses `announce_DD_MM_YYYY.md` names, sorts them newest first, converts Markdown to console lines, and lists/fetches `news/` at runtime. The console prints the three newest on load (most recent last) and lists the older ones under the log. |
 | `src/locales/` | `en/` and `fr/` translation JSON. |
 | `src/assets/` | Static CSS and images. |
 

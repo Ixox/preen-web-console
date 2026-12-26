@@ -430,7 +430,7 @@ export function SdFilePanel({ kind, onChanged, path, onNavigate }: SdFilePanelPr
           startProgress(
             items.length === 1
               ? t('sdcard.pushing', 'Pushing {{name}}…', { name })
-              : t('sdcard.pushingBatch', 'Pushing {{index}}/{{count}} — {{name}}…', {
+              : t('sdcard.pushingBatch', 'Pushing {{index}}/{{count}} - {{name}}…', {
                   index: i + 1,
                   count: items.length,
                   name,
@@ -546,7 +546,7 @@ export function SdFilePanel({ kind, onChanged, path, onNavigate }: SdFilePanelPr
         startProgress(
           items.length === 1
             ? t('sdcard.pulling', 'Pulling {{name}}…', { name })
-            : t('sdcard.pullingBatch', 'Pulling {{index}}/{{count}} — {{name}}…', {
+            : t('sdcard.pullingBatch', 'Pulling {{index}}/{{count}} - {{name}}…', {
                 index: i + 1,
                 count: items.length,
                 name,
@@ -657,7 +657,7 @@ export function SdFilePanel({ kind, onChanged, path, onNavigate }: SdFilePanelPr
         startProgress(
           items.length === 1
             ? t('sdcard.deleting', 'Deleting {{name}}…', { name })
-            : t('sdcard.deletingBatch', 'Deleting {{index}}/{{count}} — {{name}}…', {
+            : t('sdcard.deletingBatch', 'Deleting {{index}}/{{count}} - {{name}}…', {
                 index: i + 1,
                 count: items.length,
                 name,

@@ -30,8 +30,9 @@ external API: everything it needs is the USB console. The single mount is the
 `bin/` is **not in git** — it holds ~1.2 MB per firmware version, and the flash
 modals list it at runtime (`fetch('bin/')` against the nginx `autoindex_format
 json` listing) instead of at build time. Dropping a new `.bin` there is enough;
-nothing is rebuilt or redeployed. Names must be `p3_<major>_<minor>.bin` for
-firmware, `p3_boot_<major>_<minor>.bin` for bootloaders.
+nothing is rebuilt or redeployed. Names must be `p3_<major>_<minor>[letter].bin` for
+firmware, `p3_boot_<major>_<minor>[letter].bin` for bootloaders. The optional
+letter marks a revision: 1.99 < 1.99b < 1.99c < 1.100.
 
 ---
 
@@ -146,35 +147,20 @@ need a new image or a new Jenkins build:
   file picked from the computer and the newest image already on the server,
   shown as **Firmware x.yy** / **Bootloader x.yy**.
 - *Upgrade V1 to V2* (hamburger menu) flashes, over DFU, the newest bootloader
-  plus **`p3_firmware_min.bin`** — a minimal firmware that fits in flash bank 1
+  plus the newest **`p3_<major>_<minor>[letter]_small.bin`** — a minimal firmware that fits in flash bank 1
   (the full image would cross `0x08100000`, which the ROM DFU of some H743
   revisions cannot write). The console then flashes the real firmware over the
-  SD card. `bin/` must therefore contain `p3_firmware_min.bin` as well.
+  SD card. `bin/` must therefore contain a `_small` image as well.
 
 They read `~/preen-web-console/bin/`:
 
 ```sh
-scp p3_1_100.bin p3_boot_1_11.bin p3_firmware_min.bin \
+scp p3_1_100.bin p3_boot_1_11.bin p3_1_100_small.bin \
   xavier@192.168.1.4:~/preen-web-console/bin/
 ```
 
-`p3_<major>_<minor>.bin` feeds the firmware button, `p3_boot_<major>_<minor>.bin`
+`p3_<major>_<minor>[letter].bin` feeds the firmware button, `p3_boot_<major>_<minor>[letter].bin`
 the bootloader button; the highest version of each kind wins.
-
-### 5.2 Release announcements (`news/`)
-
-The console prints the three newest announcements on load and lists the older
-ones under the log, where a click prints them too. They are plain Markdown
-files named `announce_DD_MM_YYYY.md`, read from `~/preen-web-console/news/`
-through a read-only bind mount — adding one needs no rebuild:
-
-```sh
-scp news/announce_12_12_2026.md xavier@192.168.1.4:~/preen-web-console/news/
-```
-
-`news/` is not in git (like `bin/`) and is excluded from the Docker build
-context. Jenkins creates the folder before `docker compose up -d` so Docker
-does not create it owned by `root`.
 
 Reloading the page is enough. The container sees the folder through the
 read-only bind mount; nginx serves both the JSON listing (`location = /bin/`,
@@ -189,6 +175,35 @@ The image itself contains no firmware: `.dockerignore` keeps `bin/` out of the
 build context, and the folder only exists inside the container because of the
 mount. `vite dev` and `vite preview` serve the local `bin/` directly, so the
 button behaves the same outside Docker.
+
+### 5.2 Release announcements (`news/`)
+
+The console prints the three newest announcements on load and lists the older
+ones under the log, where a click prints them too. They are plain Markdown
+files named `announce_DD_MM_YYYY.md`, read from `~/preen-web-console/news/`
+through a read-only bind mount — adding one needs no rebuild.
+
+`utils/sync_news.sh` uploads the local `news/` folder: it lists every local note
+as new, changed or already there, asks for confirmation, then copies only those
+files (mtimes preserved) with `rsync` over the ssh connection whose password is
+asked once:
+
+```sh
+./utils/sync_news.sh                 # new and changed notes only
+./utils/sync_news.sh --dry-run       # show the list, upload nothing
+./utils/sync_news.sh --all           # every local note, even unchanged ones
+./utils/sync_news.sh --delete        # also remove host-only notes (asks twice)
+```
+
+A single note can still be copied by hand:
+
+```sh
+scp news/announce_12_12_2026.md xavier@192.168.1.4:~/preen-web-console/news/
+```
+
+`news/` is not in git (like `bin/`) and is excluded from the Docker build
+context. Jenkins creates the folder before `docker compose up -d` so Docker
+does not create it owned by `root`.
 
 ---
 
@@ -285,7 +300,7 @@ requires `docker compose pull` before every `up -d`.
 | `404` on a deep link | `deploy/nginx.conf` was not copied, or `try_files` was edited out. |
 | Old version still served | `Cache-Control` on `index.html` lost, or the reverse proxy caches HTML. |
 | Jenkins clone fails | `GIT_CREDENTIALS` does not match a credential ID, or the repo is private and the credential lacks access. |
-| No **Firmware x.yy** / **Bootloader x.yy** button in a flash modal | `~/preen-web-console/bin` is empty, not mounted, or holds no file named `p3_<major>_<minor>.bin` / `p3_boot_<major>_<minor>.bin`. Check `curl https://<host>/bin/` returns a JSON listing. |
+| No **Firmware x.yy** / **Bootloader x.yy** button in a flash modal | `~/preen-web-console/bin` is empty, not mounted, or holds no file named `p3_<major>_<minor>[letter].bin` / `p3_boot_<major>_<minor>[letter].bin`. Check `curl https://<host>/bin/` returns a JSON listing. |
 | No news in the console | `~/preen-web-console/news` is empty or not mounted, or the files are not named `announce_DD_MM_YYYY.md`. Check `curl https://<host>/news/` returns a JSON listing. |
-| *Upgrade V1 to V2* says images are missing | `p3_firmware_min.bin` or a `p3_boot_*.bin` is absent from `~/preen-web-console/bin`. The `Go !` button stays disabled until both are there. |
+| *Upgrade V1 to V2* says images are missing | A `p3_*_small.bin` or a `p3_boot_*.bin` is absent from `~/preen-web-console/bin`. The `Go !` button stays disabled until both are there. |
 | `permission denied` when copying a firmware to `bin/` | The folder was created by Docker as `root`; recreate it: `sudo rm -rf ~/preen-web-console/bin && mkdir ~/preen-web-console/bin`, then `docker compose up -d`. |

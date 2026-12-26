@@ -4,13 +4,11 @@ import {
   parseFirmwareEntries,
   pickLatestBootloader,
   pickLatestFirmware,
+  pickLatestSmallFirmware,
 } from './availableFirmware';
 
 /** Folder served next to the app, filled with firmware images at deploy time. */
 export const FIRMWARE_DIR = 'bin';
-
-/** Minimal V2 firmware: just enough to bring the console up after a V1 upgrade. */
-export const MIN_FIRMWARE_FILE = 'p3_firmware_min.bin';
 
 function firmwareDirUrl(): string {
   return `${import.meta.env.BASE_URL}${FIRMWARE_DIR}/`;
@@ -71,12 +69,18 @@ async function fetchImage(file: string): Promise<Uint8Array> {
 }
 
 export type UpgradeSources =
-  | { ok: true; bootloaderFile: string; bootloader: Uint8Array; firmware: Uint8Array }
+  | {
+      ok: true;
+      bootloaderFile: string;
+      bootloader: Uint8Array;
+      firmwareFile: string;
+      firmware: Uint8Array;
+    }
   | { ok: false; missing: string[] };
 
 /**
- * Images needed by the V1 → V2 upgrade: the newest bootloader plus the fixed
- * minimal firmware. Both are fetched up front so the dialog knows whether it
+ * Images needed by the V1 → V2 upgrade: the newest bootloader plus the newest
+ * `_small` firmware, just enough to bring the console up. Both are fetched up front so the dialog knows whether it
  * can start before asking for DFU mode.
  */
 export async function loadUpgradeSources(): Promise<UpgradeSources> {
@@ -95,12 +99,17 @@ export async function loadUpgradeSources(): Promise<UpgradeSources> {
   }
 
   let firmware: Uint8Array | null = null;
-  try {
-    firmware = await fetchImage(MIN_FIRMWARE_FILE);
-  } catch {
-    missing.push(MIN_FIRMWARE_FILE);
+  const small = pickLatestSmallFirmware(await listFirmwareFiles());
+  if (!small) {
+    missing.push('p3_x_yy_small.bin');
+  } else {
+    try {
+      firmware = await fetchImage(small.file);
+    } catch {
+      missing.push(small.file);
+    }
   }
 
-  if (!bootloader || !firmware || !latest) return { ok: false, missing };
-  return { ok: true, bootloaderFile: latest.file, bootloader, firmware };
+  if (!bootloader || !firmware || !latest || !small) return { ok: false, missing };
+  return { ok: true, bootloaderFile: latest.file, bootloader, firmwareFile: small.file, firmware };
 }
