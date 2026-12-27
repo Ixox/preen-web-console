@@ -140,12 +140,14 @@ export const ProgressTrack = styled.div`
   border: 1px solid ${(p) => p.theme.colors.border};
 `;
 
-export const ProgressFill = styled.div<{ $pct: number }>`
+// No width transition: progress updates arrive faster than it can run. The
+// width is an inline style so each value does not generate a new CSS class.
+export const ProgressFill = styled.div.attrs<{ $pct: number }>((p) => ({
+  style: { width: `${p.$pct}%` },
+}))`
   height: 100%;
-  width: ${(p) => p.$pct}%;
   border-radius: 5px;
   background: ${(p) => p.theme.colors.primary};
-  transition: width 0.12s linear;
 `;
 
 export const ProgressRow = styled.div`

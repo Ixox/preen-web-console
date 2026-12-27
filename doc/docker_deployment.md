@@ -180,8 +180,11 @@ button behaves the same outside Docker.
 
 The console prints the three newest announcements on load and lists the older
 ones under the log, where a click prints them too. They are plain Markdown
-files named `announce_DD_MM_YYYY.md`, read from `~/preen-web-console/news/`
-through a read-only bind mount — adding one needs no rebuild.
+files named `announce_DD_MM_YYYY.md` (`_2`, `_3`… for more on the same day),
+read from `~/preen-web-console/news/` through a read-only bind mount — adding
+one needs no rebuild.
+
+`utils/add_announce.sh` opens `vi` and saves what you wrote as today's note.
 
 `utils/sync_news.sh` uploads the local `news/` folder: it lists every local note
 as new, changed or already there, asks for confirmation, then copies only those

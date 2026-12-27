@@ -88,7 +88,7 @@ editor is a view over the current patch.
 | `src/types/` | Domain TypeScript types (`patch`, `adsr`, `lfo`, `modulation`, `waveform`, …). |
 | `src/theme/` | Dark/light themes, global styles, fonts, layout widths, theme store/toggle. |
 | `src/utils/` | Pure helpers: genetic algorithm, envelope curves, waveform sampling, patch names, file manager, debug. |
-| `src/news/` | `news.ts`: parses `announce_DD_MM_YYYY.md` names, sorts them newest first, converts Markdown to console lines, and lists/fetches `news/` at runtime. The console prints the three newest on load (most recent last) and lists the older ones under the log. |
+| `src/news/` | `news.ts`: parses `announce_DD_MM_YYYY[_n].md` names, sorts them newest first, converts Markdown to console lines, and lists/fetches `news/` at runtime. The console prints the three newest on load (most recent last) and lists the older ones under the log. |
 | `src/locales/` | `en/` and `fr/` translation JSON. |
 | `src/assets/` | Static CSS and images. |
 

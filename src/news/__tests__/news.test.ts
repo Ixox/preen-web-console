@@ -33,6 +33,20 @@ describe('sortNews', () => {
     ]);
   });
 
+  it('orders the notes of one day by their number', () => {
+    expect(
+      sortNews([
+        'announce_11_12_2026_2.md',
+        'announce_11_12_2026.md',
+        'announce_11_12_2026_10.md',
+      ]).map((e) => e.file),
+    ).toEqual([
+      'announce_11_12_2026_10.md',
+      'announce_11_12_2026_2.md',
+      'announce_11_12_2026.md',
+    ]);
+  });
+
   it('sorts across years', () => {
     expect(
       sortNews(['announce_31_12_2025.md', 'announce_01_01_2026.md']).map((e) => e.file),

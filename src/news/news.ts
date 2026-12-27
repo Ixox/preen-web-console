@@ -1,7 +1,8 @@
 /**
  * Release announcements shown in the console. Files live in `news/` at the
- * root of the site, named `announce_DD_MM_YYYY.md`, and are bind-mounted on
- * the server (like `bin/`), so a new note does not need a rebuild.
+ * root of the site, named `announce_DD_MM_YYYY.md` (plus
+ * `_2`, `_3`… for more on the same day), and are bind-mounted on the server
+ * (like `bin/`), so a new note does not need a rebuild.
  */
 
 export interface NewsEntry {
@@ -16,7 +17,7 @@ export interface NewsEntry {
 /** How many announcements the console prints on load. */
 export const NEWS_ON_STARTUP = 3;
 
-const NEWS_FILE_RE = /^announce_(\d{2})_(\d{2})_(\d{4})\.md$/i;
+const NEWS_FILE_RE = /^announce_(\d{2})_(\d{2})_(\d{4})(?:_(\d+))?\.md$/i;
 
 export function parseNewsDate(fileName: string): number | null {
   const match = NEWS_FILE_RE.exec(fileName);
@@ -30,12 +31,17 @@ export function parseNewsDate(fileName: string): number | null {
   return Number.isFinite(time) ? time : null;
 }
 
+/** Rank among the notes of one day; the unsuffixed file is the first. */
+function newsNumber(fileName: string): number {
+  return Number(NEWS_FILE_RE.exec(fileName)?.[4] ?? 1);
+}
+
 /** Newest first; files that do not match the naming scheme are ignored. */
 export function sortNews(files: readonly string[]): { file: string; date: number }[] {
   return files
     .map((file) => ({ file, date: parseNewsDate(file) }))
     .filter((entry): entry is { file: string; date: number } => entry.date !== null)
-    .sort((a, b) => b.date - a.date || b.file.localeCompare(a.file));
+    .sort((a, b) => b.date - a.date || newsNumber(b.file) - newsNumber(a.file));
 }
 
 export interface NewsLine {
