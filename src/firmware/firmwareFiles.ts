@@ -1,6 +1,7 @@
 import {
   type AvailableFirmware,
   type FirmwareListingEntry,
+  findJt8000Variant,
   parseFirmwareEntries,
   pickLatestBootloader,
   pickLatestFirmware,
@@ -40,13 +41,18 @@ function withMtime(
   return { ...fw, mtime: match?.mtime ?? null };
 }
 
-/** Highest firmware version available in `bin/`, or null when there is none. */
-export async function loadLatestFirmware(): Promise<AvailableFirmware | null> {
+/** Highest firmware version available in `bin/`, plus its JT8000 build. */
+export async function loadLatestFirmware(): Promise<{
+  standard: AvailableFirmware | null;
+  jt8000: AvailableFirmware | null;
+}> {
   const entries = await listFirmwareEntries();
-  return withMtime(
-    pickLatestFirmware(entries.map((entry) => entry.name)),
-    entries,
-  );
+  const names = entries.map((entry) => entry.name);
+  const latest = pickLatestFirmware(names);
+  return {
+    standard: withMtime(latest, entries),
+    jt8000: withMtime(latest && findJt8000Variant(latest, names), entries),
+  };
 }
 
 /** Highest bootloader version available in `bin/`, or null when there is none. */

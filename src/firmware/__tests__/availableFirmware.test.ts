@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  findJt8000Variant,
   formatFirmwareDate,
   formatFirmwareLabel,
   formatFirmwareVersion,
@@ -116,6 +117,24 @@ describe('pickLatestBootloader', () => {
     expect(pickLatestBootloader(['p3_boot_1_10.bin', 'p3_9_9.bin'])?.file).toBe(
       'p3_boot_1_10.bin',
     );
+  });
+});
+
+describe('findJt8000Variant', () => {
+  const fw = parseFirmwareFile('p3_1_99c.bin')!;
+
+  it('finds the JT8000 build of the same version', () => {
+    expect(findJt8000Variant(fw, ['p3_1_99c.bin', 'P3_1_99c_JT8000.bin'])?.file).toBe(
+      'P3_1_99c_JT8000.bin',
+    );
+  });
+
+  it('ignores the JT8000 build of another version', () => {
+    expect(findJt8000Variant(fw, ['p3_1_99b_jt8000.bin'])).toBeNull();
+  });
+
+  it('is never offered as a regular firmware', () => {
+    expect(pickLatestFirmware(['p3_1_99c_jt8000.bin'])).toBeNull();
   });
 });
 

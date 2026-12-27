@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import styled from 'styled-components';
 import { getPreenfm3Serial } from '../../serial/Preenfm3Serial';
 import { startFirmwareFlash, uploadFirmware } from '../../serial/firmwareFlash';
 import { type AvailableFirmware, formatFirmwareLabel } from '../../firmware/availableFirmware';
@@ -27,6 +28,11 @@ import { formatSpeed, stepStatus } from '../../components/flash/flashState';
 /** Firmware must fit the application region (1920 KB). */
 export const MAX_FIRMWARE_BYTES = 1920 * 1024;
 
+const SourceActions = styled(Actions)`
+  flex-direction: column;
+  align-items: stretch;
+`;
+
 type Phase = 'file' | 'uploading' | 'ready' | 'flashing' | 'done';
 type StepKey = 'file' | 'update' | 'flash';
 
@@ -44,6 +50,7 @@ export function FlashFirmwareModal({ onClose }: { onClose: () => void }) {
   const [phase, setPhase] = useState<Phase>('file');
   const [file, setFile] = useState<{ name: string; size: number } | null>(null);
   const [bundled, setBundled] = useState<AvailableFirmware | null>(null);
+  const [jt8000, setJt8000] = useState<AvailableFirmware | null>(null);
   const [progress, setProgress] = useState({ loaded: 0, total: 0 });
   const [speed, setSpeed] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +63,9 @@ export function FlashFirmwareModal({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     let alive = true;
     void loadLatestFirmware().then((fw) => {
-      if (alive) setBundled(fw);
+      if (!alive) return;
+      setBundled(fw.standard);
+      setJt8000(fw.jt8000);
     });
     return () => {
       alive = false;
@@ -147,19 +156,18 @@ export function FlashFirmwareModal({ onClose }: { onClose: () => void }) {
     [selectFile, t],
   );
 
-  const selectBundled = useCallback(async () => {
-    if (!bundled) return;
+  const selectBundled = useCallback(async (fw: AvailableFirmware) => {
     setError(null);
     setErrorStep(null);
     try {
-      selectFile(bundled.file, await fetchFirmwareBytes(bundled));
+      selectFile(fw.file, await fetchFirmwareBytes(fw));
     } catch (e) {
       setError(t('firmwareFlash.bundledFailed', { msg: (e as Error).message }));
       setErrorStep('file');
       setFile(null);
       setBytesReady(false);
     }
-  }, [bundled, selectFile, t]);
+  }, [selectFile, t]);
 
   const startFlash = useCallback(async () => {
     if (!bytesReady) return;
@@ -262,24 +270,29 @@ export function FlashFirmwareModal({ onClose }: { onClose: () => void }) {
           {error ? <StatusLine $ok={false}>{error}</StatusLine> : null}
         </Body>
 
-        <Actions>
-          {phase === 'file' ? (
-            <>
-              <Button type="button" onClick={pickFile}>
-                {t('firmwareFlash.fromFile')}
+        {phase === 'file' ? (
+          <SourceActions>
+            <Button type="button" onClick={pickFile}>
+              {t('firmwareFlash.fromFile')}
+            </Button>
+            {bundled ? (
+              <Button type="button" onClick={() => void selectBundled(bundled)}>
+                {t('firmwareFlash.bundled', { version: formatFirmwareLabel(bundled, i18n.language) })}
               </Button>
-              {bundled ? (
-                <Button type="button" onClick={() => void selectBundled()}>
-                  {t('firmwareFlash.bundled', { version: formatFirmwareLabel(bundled, i18n.language) })}
-                </Button>
-              ) : null}
-            </>
-          ) : (
+            ) : null}
+            {jt8000 ? (
+              <Button type="button" onClick={() => void selectBundled(jt8000)}>
+                {t('firmwareFlash.bundledJt8000', { version: formatFirmwareLabel(jt8000, i18n.language) })}
+              </Button>
+            ) : null}
+          </SourceActions>
+        ) : (
+          <Actions>
             <Button type="button" onClick={primaryAction.onClick} disabled={primaryAction.disabled}>
               {primaryAction.label}
             </Button>
-          )}
-        </Actions>
+          </Actions>
+        )}
 
         <input
           ref={inputRef}

@@ -568,6 +568,7 @@
     "stepReady": "Ready to flash. press Flash",
     "fromFile": "From file",
     "bundled": "Firmware {{version}}",
+    "bundledJt8000": "Firmware JT8000 {{version}}",
     "flash": "Flash",
     "flashing": "Flashing…",
     "updating": "Updating…",
