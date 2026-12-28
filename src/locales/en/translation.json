@@ -283,6 +283,12 @@
     "version": "Version: {{version}}",
     "close": "Close"
   },
+  "news": {
+    "title": "News of {{date}}",
+    "loading": "Loading…",
+    "loadError": "Could not load the news: {{error}}",
+    "close": "Close"
+  },
   "nav": {
     "preenfm3": "Preenfm3",
     "banks": "SD card",
@@ -568,7 +574,7 @@
     "stepReady": "Ready to flash. press Flash",
     "fromFile": "From file",
     "bundled": "Firmware {{version}}",
-    "bundledJt8000": "Firmware JT8000 {{version}}",
+    "engines": "Engines: {{engines}}",
     "flash": "Flash",
     "flashing": "Flashing…",
     "updating": "Updating…",

@@ -3,7 +3,11 @@ import { Trans, useTranslation } from 'react-i18next';
 import styled from 'styled-components';
 import { getPreenfm3Serial } from '../../serial/Preenfm3Serial';
 import { startFirmwareFlash, uploadFirmware } from '../../serial/firmwareFlash';
-import { type AvailableFirmware, formatFirmwareLabel } from '../../firmware/availableFirmware';
+import {
+  type AvailableFirmware,
+  FIRMWARE_ENGINES,
+  formatFirmwareLabel,
+} from '../../firmware/availableFirmware';
 import { fetchFirmwareBytes, loadLatestFirmware } from '../../firmware/firmwareFiles';
 import {
   Actions,
@@ -33,6 +37,18 @@ const SourceActions = styled(Actions)`
   align-items: stretch;
 `;
 
+const FirmwareChoice = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+`;
+
+const EngineLine = styled.div`
+  font-size: 0.9rem;
+  color: ${(p) => p.theme.colors.textMuted};
+`;
+
 type Phase = 'file' | 'uploading' | 'ready' | 'flashing' | 'done';
 type StepKey = 'file' | 'update' | 'flash';
 
@@ -50,7 +66,6 @@ export function FlashFirmwareModal({ onClose }: { onClose: () => void }) {
   const [phase, setPhase] = useState<Phase>('file');
   const [file, setFile] = useState<{ name: string; size: number } | null>(null);
   const [bundled, setBundled] = useState<AvailableFirmware | null>(null);
-  const [jt8000, setJt8000] = useState<AvailableFirmware | null>(null);
   const [progress, setProgress] = useState({ loaded: 0, total: 0 });
   const [speed, setSpeed] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -63,9 +78,7 @@ export function FlashFirmwareModal({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     let alive = true;
     void loadLatestFirmware().then((fw) => {
-      if (!alive) return;
-      setBundled(fw.standard);
-      setJt8000(fw.jt8000);
+      if (alive) setBundled(fw);
     });
     return () => {
       alive = false;
@@ -276,14 +289,14 @@ export function FlashFirmwareModal({ onClose }: { onClose: () => void }) {
               {t('firmwareFlash.fromFile')}
             </Button>
             {bundled ? (
-              <Button type="button" onClick={() => void selectBundled(bundled)}>
-                {t('firmwareFlash.bundled', { version: formatFirmwareLabel(bundled, i18n.language) })}
-              </Button>
-            ) : null}
-            {jt8000 ? (
-              <Button type="button" onClick={() => void selectBundled(jt8000)}>
-                {t('firmwareFlash.bundledJt8000', { version: formatFirmwareLabel(jt8000, i18n.language) })}
-              </Button>
+              <FirmwareChoice>
+                <EngineLine>
+                  {t('firmwareFlash.engines', { engines: FIRMWARE_ENGINES.join(', ') })}
+                </EngineLine>
+                <Button type="button" onClick={() => void selectBundled(bundled)}>
+                  {t('firmwareFlash.bundled', { version: formatFirmwareLabel(bundled, i18n.language) })}
+                </Button>
+              </FirmwareChoice>
             ) : null}
           </SourceActions>
         ) : (

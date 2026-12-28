@@ -283,6 +283,12 @@
     "version": "Version: {{version}}",
     "close": "Fermer"
   },
+  "news": {
+    "title": "Nouvelles du {{date}}",
+    "loading": "Chargement…",
+    "loadError": "Impossible de charger les nouvelles : {{error}}",
+    "close": "Fermer"
+  },
   "nav": {
     "preenfm3": "Preenfm3",
     "banks": "Carte SD",
@@ -568,7 +574,7 @@
     "stepReady": "Prêt à flasher. Appuyez sur Flasher",
     "fromFile": "Depuis un fichier",
     "bundled": "Firmware {{version}}",
-    "bundledJt8000": "Firmware JT8000 {{version}}",
+    "engines": "Moteurs : {{engines}}",
     "flash": "Flasher",
     "flashing": "Flashage…",
     "updating": "Envoi…",

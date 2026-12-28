@@ -8,9 +8,9 @@ import { useSynthStore } from '../../stores/synthStore';
 import { useUIStore } from '../../stores/uiStore';
 import { FlashFirmwareModal } from './FlashFirmwareModal';
 import { FirmwareDumpModal } from './FirmwareDumpModal';
+import { NewsModal } from './NewsModal';
 import {
   NEWS_ON_STARTUP,
-  fetchNews,
   formatNewsDate,
   listNews,
   loadLatestNews,
@@ -508,6 +508,7 @@ export function Preenfm3Console() {
   const refocusRef = useRef(false);
   const logScrollRef = useRef<HTMLDivElement | null>(null);
   const [olderNews, setOlderNews] = useState<{ file: string; date: number }[]>([]);
+  const [openNews, setOpenNews] = useState<{ file: string; date: number } | null>(null);
 
   const {
     connected,
@@ -524,7 +525,7 @@ export function Preenfm3Console() {
   } = state;
 
   // First init message: the three newest announcements, newest last, once per page load.
-  // The rest are listed under the console and printed on click.
+  // The rest are listed under the console and open in a popup.
   useEffect(() => {
     if (newsLoaded) return;
     newsLoaded = true;
@@ -533,14 +534,6 @@ export function Preenfm3Console() {
     });
     void listNews().then((all) => setOlderNews(all.slice(NEWS_ON_STARTUP)));
   }, []);
-
-  const showOlderNews = async (file: string, date: number): Promise<void> => {
-    try {
-      logNews(date, await fetchNews(file));
-    } catch (e) {
-      getPreenfm3Serial().logLocal(`Could not load ${file}: ${(e as Error).message}`, 'err');
-    }
-  };
 
   // Poll `dump 13` every 250 ms while enabled, mounted and connected.
   // Self-scheduled so a slow reply never piles up requests.
@@ -805,7 +798,7 @@ export function Preenfm3Console() {
                 <NewsButton
                   key={entry.file}
                   type="button"
-                  onClick={() => void showOlderNews(entry.file, entry.date)}
+                  onClick={() => setOpenNews(entry)}
                 >
                   {formatNewsDate(entry.date)}
                 </NewsButton>
@@ -839,6 +832,7 @@ export function Preenfm3Console() {
 
       {flashOpen && <FlashFirmwareModal onClose={() => setFlashOpen(false)} />}
       {dumpOpen && <FirmwareDumpModal onClose={() => setDumpOpen(false)} />}
+      {openNews && <NewsModal {...openNews} onClose={() => setOpenNews(null)} />}
     </Page>
   );
 }

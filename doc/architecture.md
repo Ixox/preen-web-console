@@ -83,12 +83,12 @@ editor is a view over the current patch.
 | `src/midi/` | MIDI/NRPN backend: transport, NRPN encode/decode, patch serialization, capabilities, MIDI-specific UI. |
 | `src/serial/` | USB-console backend: serial connection, console protocol, parameter table, parsing, patch sync hooks. |
 | `src/params/` | Protocol-neutral enums, ranges, scaling, firmware constants and the capability model. No wire addresses should leak out of here. |
-| `src/firmware/` | Images offered by the flash dialogs: `availableFirmware.ts` (pure parsing/version selection of `p3_<major>_<minor>[letter].bin` and `p3_boot_<major>_<minor>[letter].bin`) and `firmwareFiles.ts` (lists `bin/` at runtime, fetches the bytes, plus the `_jt8000.bin` build of the newest firmware, and the newest `p3_<major>_<minor>[letter]_small.bin` used by the V1→V2 upgrade). `bin/` is not in git: it is bind-mounted from the host — see `doc/docker_deployment.md`. |
+| `src/firmware/` | Images offered by the flash dialogs: `availableFirmware.ts` (pure parsing/version selection of `p3_<major>_<minor>[letter].bin` and `p3_boot_<major>_<minor>[letter].bin`) and `firmwareFiles.ts` (lists `bin/` at runtime, fetches the bytes, plus the newest `p3_<major>_<minor>[letter]_small.bin` used by the V1→V2 upgrade). `bin/` is not in git: it is bind-mounted from the host — see `doc/docker_deployment.md`. |
 | `src/algo/` | The 32 FM algorithm definitions plus SVG rendering and IM-index math. |
 | `src/types/` | Domain TypeScript types (`patch`, `adsr`, `lfo`, `modulation`, `waveform`, …). |
 | `src/theme/` | Dark/light themes, global styles, fonts, layout widths, theme store/toggle. |
 | `src/utils/` | Pure helpers: genetic algorithm, envelope curves, waveform sampling, patch names, file manager, debug. |
-| `src/news/` | `news.ts`: parses `announce_DD_MM_YYYY[_n].md` names, sorts them newest first, converts Markdown to console lines, and lists/fetches `news/` at runtime. The console prints the three newest on load (most recent last) and lists the older ones under the log. |
+| `src/news/` | `news.ts`: parses `announce_DD_MM_YYYY[_n].md` names, sorts them newest first, converts Markdown to console lines, and lists/fetches `news/` at runtime. The console prints the three newest on load (most recent last) and lists the older ones under the log; clicking one opens it in `NewsModal`. |
 | `src/locales/` | `en/` and `fr/` translation JSON. |
 | `src/assets/` | Static CSS and images. |
 
@@ -218,7 +218,8 @@ the relevant `ENGINE_TABS` arrays, then render it in `App.tsx`.
 | `BreederEditor` | `BreederEditor.tsx` | Genetic breeder: parents, mutation rate, generate children, listen/promote/save. |
 | `mutation/PatchSlot` | `mutation/PatchSlot.tsx` | A parent slot: load `.patch`, pull from hardware, clear. |
 | `PreenSpectrogram` | `PreenSpectrogram.tsx` | Microphone spectrogram (FFT + Magma colormap) and audio band feed. |
-| `FlashFirmwareModal` | `screens/console/FlashFirmwareModal.tsx` | Firmware update over the console: image from disk, the newest `bin/` image or its `_jt8000` build, uploaded to the SD card, then `firmware flash`. |
+| `FlashFirmwareModal` | `screens/console/FlashFirmwareModal.tsx` | Firmware update over the console: image from disk or the newest `bin/` image, uploaded to the SD card, then `firmware flash`. |
+| `NewsModal` | `screens/console/NewsModal.tsx` | Older announcement shown in a popup with its own console-style view; nothing is written to the main console log. |
 | `SDBenchmarkModal` | `screens/console/SDBenchmarkModal.tsx` | SD benchmark driven by the firmware `sdbench` command: the popup streams the console lines (write/read passes, per-chunk rates) and shows the summary; the I/O happens on the card, not over USB. `screens/console/sdBench.ts` parses those lines. |
 | `UpgradeV1V2Modal` | `UpgradeV1V2Modal.tsx` | V1→V2 upgrade: over DFU, writes the newest bootloader (`0x08000000`) then the minimal firmware (`0x08020000`) in one session, both inside flash bank 1. The real firmware is then flashed from the console, because some H743 ROM bootloaders cannot write bank 2 (`0x08100000`) and the 1.2 MB image crosses it. |
 | `FlashBootloaderModal` | `FlashBootloaderModal.tsx` | Bootloader replacement over DFU at `0x08000000`. |

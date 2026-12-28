@@ -8,8 +8,7 @@
  * `p3_1_99.bin` is an application firmware, `p3_boot_1_10.bin` a bootloader.
  * A letter marks a revision of a version: `p3_1_99b.bin` is newer than
  * `p3_1_99.bin`. The `_small` suffix (`p3_1_99_small.bin`) is the minimal build
- * of a version, only used by the V1 → V2 upgrade. The `_jt8000` suffix
- * (`p3_1_99_jt8000.bin`) is the JT8000 build of a version.
+ * of a version, only used by the V1 → V2 upgrade.
  */
 
 export interface AvailableFirmware {
@@ -81,15 +80,8 @@ export function pickLatestSmallFirmware(names: readonly string[]): AvailableFirm
   return pickLatest(names, (name) => parseVersionedFile(SMALL_FIRMWARE_FILE_RE, name));
 }
 
-/** The JT8000 build of `fw` (same version, `_jt8000` suffix), or null. */
-export function findJt8000Variant(
-  fw: AvailableFirmware,
-  names: readonly string[],
-): AvailableFirmware | null {
-  const wanted = fw.file.replace(/\.bin$/i, '_jt8000.bin').toLowerCase();
-  const file = names.find((name) => name.toLowerCase() === wanted);
-  return file ? { ...fw, file } : null;
-}
+/** Engines built into the firmware, in display order. */
+export const FIRMWARE_ENGINES = ['PFM3', 'PreenSamp', 'DX7', '909', 'TB-303', 'JT-8000', 'BYOS'] as const;
 
 export function formatFirmwareVersion(fw: AvailableFirmware): string {
   return `${fw.major}.${fw.minor}${fw.revision}`;
