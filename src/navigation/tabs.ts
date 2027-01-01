@@ -7,10 +7,11 @@ export type AppScreen =
   | 'arp'
   | 'samples'
   | 'rompler'
+  | 'wavetable'
   | 'effects'
   | 'tools';
 
-export type EngineId = 'PFM3' | 'SAMP';
+export type EngineId = 'PFM3' | 'SAMP' | 'WAVE';
 
 /** Engine assumed when no preset field is available (e.g. MIDI mode). */
 export const DEFAULT_ENGINE: EngineId = 'PFM3';
@@ -42,6 +43,7 @@ export const TAB_ORDER: AppScreen[] = [
   'user',
   'samples',
   'rompler',
+  'wavetable',
   'tools',
 ];
 
@@ -54,6 +56,7 @@ export const TAB_META: Record<AppScreen, TabMeta> = {
   arp: { id: 'arp', labelKey: 'nav.arp', plunge: true },
   samples: { id: 'samples', labelKey: 'nav.manage' },
   rompler: { id: 'rompler', labelKey: 'nav.edit' },
+  wavetable: { id: 'wavetable', labelKey: 'nav.wavetable' },
   effects: { id: 'effects', labelKey: 'nav.effects' },
   tools: { id: 'tools', labelKey: 'nav.tools', midiOnly: true, keepMounted: true },
 };
@@ -67,6 +70,7 @@ export const TAB_META: Record<AppScreen, TabMeta> = {
 export const ENGINE_TABS: Record<EngineId, AppScreen[]> = {
   PFM3: ['patch', 'modulations', 'arp', 'user'],
   SAMP: ['samples', 'rompler'],
+  WAVE: ['wavetable'],
 };
 
 /**
@@ -80,6 +84,7 @@ const ENGINE_ALIASES: Record<string, EngineId> = {
   PREENSAMP: 'SAMP',
   PREENSAMPLER: 'SAMP',
   SAMPLER: 'SAMP',
+  PREENWAVE: 'WAVE',
   PREENFM3: 'PFM3',
   PREENFM: 'PFM3',
 };
@@ -96,6 +101,7 @@ export function normalizeEngine(field?: string | null): EngineId | null {
     ...ENGINE_ALIASES,
     PFM3: 'PFM3',
     SAMP: 'SAMP',
+    WAVE: 'WAVE',
   };
   let best: EngineId | null = null;
   let bestLen = 0;

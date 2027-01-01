@@ -20,6 +20,14 @@ const FIRMWARE_DIR = 'bin';
 /** Release announcements, also served from the project root (mounted in prod). */
 const NEWS_DIR = 'news';
 
+/** Files offered by the SD card tab, same mount scheme: folder → served files. */
+const LIBRARY_FILES: Record<string, RegExp> = {
+  banks: /\.(bnk|txt)$/i,
+  firmware: /\.bin$/i,
+  dx7: /\.syx$/i,
+  scala: /\.scl$/i,
+};
+
 /**
  * The flash modal lists `bin/` at runtime instead of build time, so dropping a
  * new firmware on the server is enough. In the container nginx `autoindex`
@@ -56,6 +64,15 @@ function staticDirs(): Plugin {
       .map((entry) => ({ name: entry.name, type: 'file' }));
   };
 
+  /** Same shape as nginx `autoindex_format json`, size included. */
+  const libraryListing = (folder: string) => {
+    const path = `${ROOT}${folder}`;
+    const entries = existsSync(path) ? readdirSync(path, { withFileTypes: true }) : [];
+    return entries
+      .filter((entry) => entry.isFile() && LIBRARY_FILES[folder].test(entry.name))
+      .map(({ name }) => ({ name, type: 'file', size: statSync(`${path}/${name}`).size }));
+  };
+
   const handler = (
     req: IncomingMessage,
     res: ServerResponse,
@@ -78,6 +95,25 @@ function staticDirs(): Plugin {
       res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
       res.setHeader('Cache-Control', 'no-cache');
       createReadStream(`${newsDir}/${name}`).pipe(res);
+      return;
+    }
+
+    const [, folder, file, ...rest] = url.split('/');
+    if (Object.keys(LIBRARY_FILES).includes(folder) && rest.length === 0) {
+      const files = libraryListing(folder);
+      if (!file) {
+        res.setHeader('Content-Type', 'application/json');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.end(JSON.stringify(files));
+        return;
+      }
+      if (!files.some((entry) => entry.name === file)) {
+        next();
+        return;
+      }
+      res.setHeader('Content-Type', /\.txt$/i.test(file) ? 'text/plain' : 'application/octet-stream');
+      res.setHeader('Cache-Control', 'no-cache');
+      createReadStream(`${ROOT}${folder}/${file}`).pipe(res);
       return;
     }
 

@@ -132,6 +132,11 @@ services:
       - "5173:80"
     volumes:
       - ./bin:/usr/share/nginx/html/bin:ro
+      - ./news:/usr/share/nginx/html/news:ro
+      - ./banks:/usr/share/nginx/html/banks:ro
+      - ./firmware:/usr/share/nginx/html/firmware:ro
+      - ./dx7:/usr/share/nginx/html/dx7:ro
+      - ./scala:/usr/share/nginx/html/scala:ro
 ```
 
 If the host nginx runs directly on the machine (not in a container), the port
@@ -207,6 +212,51 @@ scp news/announce_12_12_2026.md xavier@192.168.1.4:~/preen-web-console/news/
 `news/` is not in git (like `bin/`) and is excluded from the Docker build
 context. Jenkins creates the folder before `docker compose up -d` so Docker
 does not create it owned by `root`.
+
+### 5.3 SD card libraries (`banks/`, `firmware/`, `dx7/`, `scala/`)
+
+The **Banks** section of the SD card tab shows the `.bnk` files of
+`~/preen-web-console/banks/` in a *Library* pane, to copy them to the card.
+Same read-only bind mount as `bin/`: adding a bank needs no rebuild, reloading
+the page is enough. Without any bank, the pane is not shown.
+
+Names must be 8.3 (8 characters max, no space): the card cannot hold longer
+ones, so they are left out of the list.
+
+A text file with the same base name describes a bank: the first line of
+`PADS.txt` is shown next to `PADS.BNK`, all of it in the tooltip. When it
+starts with an engine name and a colon (`PFM3: 64 patches`, `909: …`,
+`JT8000: …`, `preenWave: …`), the row gets the logo of that engine.
+
+```sh
+scp PADS.BNK PADS.txt xavier@192.168.1.4:~/preen-web-console/banks/
+```
+
+The **Firmware**, **DX7 Sysex** and **Scala** sections work the same way, with
+the `.bin` files of `firmware/`, the `.syx` files of `dx7/` and the `.scl` files
+of `scala/`, without notes. `firmware/` is separate from `bin/`, which feeds the
+flash dialogs: only the images meant to be copied to the card go there.
+
+```sh
+scp firmware/*.bin xavier@192.168.1.4:~/preen-web-console/firmware/
+scp dx7/*.SYX xavier@192.168.1.4:~/preen-web-console/dx7/
+scp scala/*.SCL xavier@192.168.1.4:~/preen-web-console/scala/
+```
+
+These folders are not in git and are excluded from the Docker build context.
+Jenkins creates them before `docker compose up -d`.
+
+### 5.4 Uploading all the folders
+
+`utils/sync_all.sh` goes through `news/`, `firmware/`, `banks/`, `scala/` and
+`dx7/`. For each folder it lists the new and changed files, then asks `y`
+(upload), `n` (next folder) or `q` (quit). The password is asked once, and
+nothing is ever deleted on the host. `bin/` is not included.
+
+```sh
+./utils/sync_all.sh
+./utils/sync_all.sh --dry-run       # show the lists, upload nothing
+```
 
 ---
 
@@ -305,5 +355,6 @@ requires `docker compose pull` before every `up -d`.
 | Jenkins clone fails | `GIT_CREDENTIALS` does not match a credential ID, or the repo is private and the credential lacks access. |
 | No **Firmware x.yy** / **Bootloader x.yy** button in a flash modal | `~/preen-web-console/bin` is empty, not mounted, or holds no file named `p3_<major>_<minor>[letter].bin` / `p3_boot_<major>_<minor>[letter].bin`. Check `curl https://<host>/bin/` returns a JSON listing. |
 | No news in the console | `~/preen-web-console/news` is empty or not mounted, or the files are not named `announce_DD_MM_YYYY.md`. Check `curl https://<host>/news/` returns a JSON listing. |
+| No **Library** pane in a section of the SD card tab | Its folder (`banks`, `firmware`, `dx7` or `scala` in `~/preen-web-console`) is empty or not mounted, or no file has an 8.3 name with the right extension. Check `curl https://<host>/banks/` returns a JSON listing. |
 | *Upgrade V1 to V2* says images are missing | A `p3_*_small.bin` or a `p3_boot_*.bin` is absent from `~/preen-web-console/bin`. The `Go !` button stays disabled until both are there. |
 | `permission denied` when copying a firmware to `bin/` | The folder was created by Docker as `root`; recreate it: `sudo rm -rf ~/preen-web-console/bin && mkdir ~/preen-web-console/bin`, then `docker compose up -d`. |

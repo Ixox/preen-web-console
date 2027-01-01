@@ -25,6 +25,7 @@ COPY --from=builder /app/dist /usr/share/nginx/html
 
 # Firmware images are mounted from the host at deploy time (see
 # docker-compose.yaml); the empty folder keeps nginx quiet without the mount.
-RUN mkdir -p /usr/share/nginx/html/bin /usr/share/nginx/html/news
+RUN mkdir -p /usr/share/nginx/html/bin /usr/share/nginx/html/news /usr/share/nginx/html/banks \
+    /usr/share/nginx/html/firmware /usr/share/nginx/html/dx7 /usr/share/nginx/html/scala
 
 EXPOSE 80

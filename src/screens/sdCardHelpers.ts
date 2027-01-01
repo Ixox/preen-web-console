@@ -11,6 +11,8 @@ export interface SdFileKind {
   ext: string;
   /** Translation key for the sub-menu tab label. */
   labelKey: string;
+  /** Server folder with files to copy to the card, if any. */
+  library?: string;
 }
 
 /** Whole card: directories and files, no extension filter. */
@@ -27,6 +29,7 @@ export const BANKS_KIND: SdFileKind = {
   dir: '0:/pfm3',
   ext: '.bnk',
   labelKey: 'sdcard.tabBanks',
+  library: 'banks',
 };
 
 /** Firmware images, at the root of the card (the bootloader's update file). */
@@ -35,6 +38,7 @@ export const FIRMWARE_KIND: SdFileKind = {
   dir: '0:/',
   ext: '.bin',
   labelKey: 'sdcard.tabFirmware',
+  library: 'firmware',
 };
 
 /** DX7 SysEx banks, in the firmware's own dx7 folder. */
@@ -43,6 +47,7 @@ export const DX7_KIND: SdFileKind = {
   dir: '0:/pfm3/DX7',
   ext: '.syx',
   labelKey: 'sdcard.tabDx7',
+  library: 'dx7',
 };
 
 /** Scala scale files, in the firmware's scala folder. */
@@ -51,6 +56,7 @@ export const SCALA_KIND: SdFileKind = {
   dir: '0:/pfm3/scala',
   ext: '.scl',
   labelKey: 'sdcard.tabScala',
+  library: 'scala',
 };
 
 /** Every SD-card section, in tab order. */
@@ -202,6 +208,13 @@ export function parseSdSize(lines: readonly string[]): SdSizeInfo | null {
 /** Bytes → whole megabytes, the unit the SD card screen reports in. */
 export function toMegabytes(bytes: number): number {
   return Math.round(bytes / (1024 * 1024));
+}
+
+/** Short capacity for display: `157 MB`, `59.4 GB`. */
+export function formatCapacity(bytes: number, language?: string): string {
+  const mb = toMegabytes(bytes);
+  if (mb < 1024) return `${mb.toLocaleString(language)} MB`;
+  return `${(mb / 1024).toLocaleString(language, { maximumFractionDigits: 1 })} GB`;
 }
 
 /** Root of the device volume. */

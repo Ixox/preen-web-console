@@ -21,6 +21,12 @@ dist-ssr
 # Release announcements, bind-mounted from the host at deploy time.
 /news/
 
+# Files offered by the SD card tab, bind-mounted from the host too.
+/banks/
+/firmware/
+/dx7/
+/scala/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

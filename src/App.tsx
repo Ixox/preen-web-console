@@ -7,7 +7,8 @@ import { ArpFilterEditor } from './screens/ArpFilterEditor';
 import { EffectsEditor } from './screens/EffectsEditor';
 import { RomplerEditor } from './screens/RomplerEditor';
 import { ManageSamples } from './screens/ManageSamples';
-import { SD_CARD_PANEL_WIDTH, SdCardScreen } from './screens/SdCardScreen';
+import { WavetableScreen } from './screens/WavetableScreen';
+import { SdCardScreen } from './screens/SdCardScreen';
 import { SDBenchmarkModal } from './screens/console/SDBenchmarkModal';
 import { FileTransferBenchmarkModal } from './screens/console/FileTransferBenchmarkModal';
 import { PreenTools } from './screens/PreenTools';
@@ -18,7 +19,6 @@ import { HamburgerMenu } from './components/HamburgerMenu';
 import { StarfieldCanvas } from './components/StarfieldCanvas';
 import { useThemeStore } from './theme/themeStore';
 import { GlobalStyles } from './theme/GlobalStyles';
-import { controlButton } from './theme/controls';
 import { useMidiActions } from './midi/useMidiActions';
 import { useLiveMidiListener } from './midi/liveMidiListener';
 import { useCapabilityQuery } from './synth/useSynthCapabilities';
@@ -268,35 +268,6 @@ const ConsoleInfo = styled.div`
   }
 `;
 
-/** The SD card screen, kept at its own width so the tool button can sit beside it. */
-const SdLayout = styled.div`
-  flex: 0 1 ${SD_CARD_PANEL_WIDTH}px;
-  min-width: 0;
-`;
-
-/** Row hosting the SD card screen with its tool button on the right. */
-const SdRow = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: flex-start;
-  gap: 12px;
-`;
-
-const SdToolButton = styled.button`
-  ${controlButton}
-  flex: 0 0 auto;
-  white-space: nowrap;
-`;
-
-/** The tool buttons stacked under each other, right of the SD card screen. */
-const SdTools = styled.div`
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-`;
-
 const Main = styled.main<{ $maxWidth: number }>`
   padding: 8px 0 0 0;
   margin: 0 auto;
@@ -449,19 +420,10 @@ export default function App() {
         <Main $maxWidth={contentWidth}>
           {currentScreen === 'preenfm3' && <Preenfm3Console />}
           {currentScreen === 'banks' && (
-            <SdRow>
-              <SdLayout>
-                <SdCardScreen />
-              </SdLayout>
-              <SdTools>
-                <SdToolButton type="button" onClick={() => setSdBenchOpen(true)}>
-                  {t('sdcard.benchmark')}
-                </SdToolButton>
-                <SdToolButton type="button" onClick={() => setTransferBenchOpen(true)}>
-                  {t('sdcard.transferBenchmark')}
-                </SdToolButton>
-              </SdTools>
-            </SdRow>
+            <SdCardScreen
+              onSdBenchmark={() => setSdBenchOpen(true)}
+              onTransferBenchmark={() => setTransferBenchOpen(true)}
+            />
           )}
           {currentScreen === 'user' && <UserCurves />}
           {currentScreen === 'patch' && <PatchEditor />}
@@ -469,6 +431,7 @@ export default function App() {
           {currentScreen === 'arp' && <ArpFilterEditor />}
           {currentScreen === 'rompler' && <RomplerEditor />}
           {currentScreen === 'samples' && <ManageSamples />}
+          {currentScreen === 'wavetable' && <WavetableScreen />}
           {currentScreen === 'effects' && <EffectsEditor />}
           {/* Always mounted — preserves state across tab switches */}
           <div style={currentScreen !== 'tools' ? { display: 'none' } : undefined}>

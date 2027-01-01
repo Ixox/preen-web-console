@@ -74,6 +74,21 @@ describe('visibleTabsFor', () => {
     }
   });
 
+  it('shows the wavetable tab for a WAVE instrument', () => {
+    for (const presetField of ['WAVE', 'wave ', 'PREENWAVE']) {
+      expect(
+        ids(
+          visibleTabsFor({
+            consoleMode: true,
+            connected: true,
+            presetField,
+            midiConnected: false,
+          }),
+        ),
+      ).toEqual(['preenfm3', 'banks', 'wavetable']);
+    }
+  });
+
   it('keeps PFM3 tabs for the long firmware name', () => {
     for (const presetField of ['PFM3', 'PREENFM3']) {
       expect(

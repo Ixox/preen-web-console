@@ -6,6 +6,7 @@ import { getPreenfm3Serial, type LogEntry } from '../../serial/Preenfm3Serial';
 import type { KV } from '../../serial/preenfm3Parse';
 import { useSynthStore } from '../../stores/synthStore';
 import { useUIStore } from '../../stores/uiStore';
+import { engineLogo } from '../../navigation/engineLogos';
 import { FlashFirmwareModal } from './FlashFirmwareModal';
 import { FirmwareDumpModal } from './FirmwareDumpModal';
 import { NewsModal } from './NewsModal';
@@ -58,13 +59,14 @@ const Presets = styled.div`
 
 const PresetCard = styled.button<{ $active: boolean }>`
   position: relative;
+  container-type: inline-size;
   background: ${(p) => p.theme.colors.panel};
   border: 1px solid ${(p) => (p.$active ? p.theme.colors.primary : p.theme.colors.border)};
   border-radius: 8px;
-  padding: 10px 16px 10px 12px;
+  padding: 10px 20px 10px 12px;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
   height: auto;
   text-align: left;
@@ -79,6 +81,20 @@ const PresetCard = styled.button<{ $active: boolean }>`
   }
 
   ${(p) => p.$active && `box-shadow: 0 0 0 1px ${p.theme.colors.primary} inset;`}
+`;
+
+/** Scales with the card, so that the preset name keeps some room. */
+const PresetLogo = styled.img`
+  flex: none;
+  width: clamp(32px, 38cqw, 62px);
+  aspect-ratio: 1;
+`;
+
+const PresetText = styled.span`
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 `;
 
 const MeterTrack = styled.div`
@@ -661,17 +677,21 @@ export function Preenfm3Console() {
           const pct = connected
             ? Math.max(0, Math.min(100, ((db + 60) / 60) * 100))
             : 0;
+          const logo = engineLogo(preset.field);
           return (
             <PresetCard
               key={preset.num}
               $active={num === selectedTimbre}
               onClick={() => setSelectedTimbre(num)}
             >
-              <PresetNum>{preset.num}</PresetNum>
-              {preset.name || preset.field ? (
-                <PresetName>{preset.name || preset.field}</PresetName>
-              ) : null}
-              {preset.field ? <PresetField>{preset.field}</PresetField> : null}
+              {logo && <PresetLogo src={logo} alt="" />}
+              <PresetText>
+                <PresetNum>{preset.num}</PresetNum>
+                {preset.name || preset.field ? (
+                  <PresetName>{preset.name || preset.field}</PresetName>
+                ) : null}
+                {preset.field ? <PresetField>{preset.field}</PresetField> : null}
+              </PresetText>
               <MeterTrack>
                 <MeterFill $pct={pct} />
               </MeterTrack>

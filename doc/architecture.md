@@ -77,8 +77,9 @@ editor is a view over the current patch.
 | `src/components/knobs/` | Low-level rotary `KnobBase`, `SliderBase` and drag math (`knobDrag.ts`). Used everywhere. |
 | `src/components/mutation/` | Patch slots for the mutation/breeder sources. |
 | `src/stores/` | Zustand stores — the app's mutable state. |
-| `src/navigation/` | Tab registry and engine → tab associations (`tabs.ts`), plus `useVisibleTabs` to resolve visible tabs from backend/connection/engine. |
+| `src/navigation/` | Tab registry and engine → tab associations (`tabs.ts`), plus `useVisibleTabs` to resolve visible tabs from backend/connection/engine. `engineLogos.ts` maps an engine name to its logo in `src/assets/engines/`, shown on the preset cards. |
 | `src/rompler/` | Rompler helpers: `wavParse.ts` (dependency-free RIFF/WAVE PCM decoder preserving the true sample rate), `wavDecode.ts` (WAV → normalized per-channel samples), `samplePlot.ts` (min/max downsampling for plotting), `sampleOps.ts` (per-channel normalization, exponential fade ramps, cut/keep, anti-aliased mono/32 kHz/16-bit WAV conversion and push-ready helpers) and `playback.ts` (Web Audio mono/stereo preview). |
+| `src/wavetable/` | `wavetable.ts`: pure wavetable conversion for the PreenWave engine: reads the first channel and the `clm ` chunk of a WAV, detects the frame size, reduces to 24 frames, resamples by harmonics to 2048 samples, levels the whole table, writes the 16-bit WAV; also file names and the 64-file limit. |
 | `src/synth/` | Protocol-agnostic communication seam: `SynthClient`, `ProtocolCodec`, scheduler, events, React hooks, test fakes. |
 | `src/midi/` | MIDI/NRPN backend: transport, NRPN encode/decode, patch serialization, capabilities, MIDI-specific UI. |
 | `src/serial/` | USB-console backend: serial connection, console protocol, parameter table, parsing, patch sync hooks. |
@@ -89,6 +90,7 @@ editor is a view over the current patch.
 | `src/theme/` | Dark/light themes, global styles, fonts, layout widths, theme store/toggle. |
 | `src/utils/` | Pure helpers: genetic algorithm, envelope curves, waveform sampling, patch names, file manager, debug. |
 | `src/news/` | `news.ts`: parses `announce_DD_MM_YYYY[_n].md` names, sorts them newest first, converts Markdown to console lines, and lists/fetches `news/` at runtime. The console prints the three newest on load (most recent last) and lists the older ones under the log; clicking one opens it in `NewsModal`. |
+| `src/library/` | `serverLibrary.ts`: lists and downloads the files the server offers to copy to the SD card (`banks/`, `firmware/`, `dx7/`, `scala/`, bind-mounted like `bin/`), with the `.txt` note of each one, if any. |
 | `src/locales/` | `en/` and `fr/` translation JSON. |
 | `src/assets/` | Static CSS and images. |
 
@@ -112,12 +114,13 @@ preserve state.
 | Tab | File | Contents |
 |---|---|---|
 | **Preenfm3** (console) | `screens/console/Preenfm3Console.tsx` | USB-console view: preset cards (timbre selection), status/stats, meters, log, screenshot. Shown when console mode is active. |
-| **SD card** | `screens/SdCardScreen.tsx` | Five sub-menus over the device SD card, **All** first (whole-card browser with a clickable breadcrumb, a `..` parent row and the same Push/Pull/Rename/Delete actions, no extension filter), then four file sections, each with Push (one or more local files), Pull (download the selected files), Rename (single file, base name only — the tab's extension is kept) and Delete (confirmation, local backup pulled first). **Banks** lists `.BNK` in `0:/pfm3`, **Firmware** lists `.bin` in `0:/` (the card root, where the bootloader looks), **DX7 Sysex** lists `.syx` in `0:/pfm3/DX7`, **Scala** lists `.scl` in `0:/pfm3/scala`. Multi-select is supported for Pull and Delete; Rename needs exactly one file. Console-only. |
+| **SD card** | `screens/SdCardScreen.tsx` | Full-width page that fits the window height (the file list scrolls inside, in as many columns as fit, filled top to bottom), with a top row for the sub-menus, the card usage and the benchmark menu (`SdBenchmarkMenu.tsx`). Five sub-menus over the device SD card, **All** first (whole-card browser with a clickable breadcrumb, a `..` parent row and the same Push/Pull/Rename/Delete actions, no extension filter), then four file sections, each with Push (one or more local files), Pull (download the selected files), Rename (single file, base name only — the tab's extension is kept) and Delete (confirmation, local backup pulled first). **Banks** lists `.BNK` in `0:/pfm3`, **Firmware** lists `.bin` in `0:/` (the card root, where the bootloader looks), **DX7 Sysex** lists `.syx` in `0:/pfm3/DX7`, **Scala** lists `.scl` in `0:/pfm3/scala`. Every section but All has a *Library* pane beside the list (`SdLibraryPanel.tsx`) to copy the files of the matching server folder (`SdFileKind.library`) to the card. Multi-select is supported for Pull and Delete; Rename needs exactly one file. Console-only. |
 | **User** | `screens/UserCurves.tsx` | Editor for user oscillator tables and envelope curves, plus built-in waveforms. Uses the serial backend to dump/push tables. |
 | **Patch** | `screens/PatchEditor.tsx` | FM engine: algorithm selector, algorithm graph, carrier controls, modulation indexes, operator tabs/panels, filter. |
 | **Modulations** | `screens/modulationsEditor.tsx` | Grid of LFOs, LFO envelopes, step sequencers, modulation matrix, two note-curve editors. |
 | **Arp** | `screens/ArpFilterEditor.tsx` | Arpeggiator editor (wraps `ArpeggiatorEditor`). |
 | **Rompler** | `screens/RomplerEditor.tsx` | Single-sample editor shown when the selected instrument engine is `SAMP`: WAV import (mono/stereo only), stacked per-channel waveform plots with drag selection, editable 8-char name, Undo/Cut/Keep/Zoom/Reset view, exponential Ramp up/down, anti-aliased mono/32 kHz 16-bit conversion, Web Audio preview, and Push (uploads the converted sample to `0:/samples/<NAME>.wav` over the USB console). Push and import-from-device show a status popup with a transfer progress bar. |
+| **Wavetables** | `screens/WavetableScreen.tsx` | Shown when the selected instrument engine is `WAVE` (PreenWave). List of local .wav files to convert, with an editable 8-char name, frame size and stacked preview of the frames, then one upload to `0:/pfm3/wavetbl`. Below, the files on the card (refresh, rename, delete). Same layout and styles (`sdFileStyles.ts`) as the SD card page. |
 | **Effects** | `screens/EffectsEditor.tsx` | Placeholder/empty effects screen. |
 | **Tools** | `screens/PreenTools.tsx` | Patch save/load, bank organizer, spectrogram, 4-slot rack, genetic breeder. Hidden in console mode. |
 
@@ -126,7 +129,7 @@ preserve state.
 ### Engine → tab visibility
 
 Which tabs are shown depends on the selected instrument's engine (the preset
-`field`, e.g. `PFM3` or `SAMP`) and on the connection state. This is declared
+`field`, e.g. `PFM3`, `SAMP` or `WAVE`) and on the connection state. This is declared
 declaratively in `src/navigation/tabs.ts`:
 
 - `TAB_ORDER` — display order of every tab.
@@ -138,6 +141,7 @@ declaratively in `src/navigation/tabs.ts`:
 export const ENGINE_TABS: Record<EngineId, AppScreen[]> = {
   PFM3: ['user', 'patch', 'modulations', 'arp'],
   SAMP: ['samples', 'rompler'],
+  WAVE: ['wavetable'],
 };
 ```
 
@@ -225,6 +229,14 @@ the relevant `ENGINE_TABS` arrays, then render it in `App.tsx`.
 | `FlashBootloaderModal` | `FlashBootloaderModal.tsx` | Bootloader replacement over DFU at `0x08000000`. |
 | (`flashChrome`, `flashState`) | `flash/` | Presentational shell (overlay, step list, progress, buttons) and step-status helpers shared by the flash dialogs. |
 
+### Wavetables (`components/wavetable/`)
+
+| Component | File | Purpose |
+|---|---|---|
+| `WavetableStack` | `WavetableStack.tsx` | SVG pseudo-3D stack of the converted frames. |
+| `WavetableCardFiles` | `WavetableCardFiles.tsx` | Wavetables on the SD card: refresh, rename, delete. |
+| (styles) | `styles.ts` | Styled components of the wavetable screen; the lists and panels use `screens/sdFileStyles.ts`. |
+
 ### Console-specific (`screens/console/`)
 
 | Component | File | Purpose |
@@ -245,6 +257,7 @@ the relevant `ENGINE_TABS` arrays, then render it in `App.tsx`.
 | `useUIStore` | `uiStore.ts` | Starfield, content width, fonts, knob drag mode. |
 | `useUserTablesStore` | `userTablesStore.ts` | Cached user oscillator/envelope tables from the serial console. |
 | `useRomplerStore` | `romplerStore.ts` | In-memory Rompler sample (name, per-channel samples, sample rate). Mono or stereo. Not persisted. |
+| `useWavetableStore` | `wavetableStore.ts` | Wavetables waiting to be uploaded (source, frame size, converted frames) and the upload progress. Not persisted. |
 | `useSpectrogramBridge` | `spectrogramBridge.ts` | Audio-listening state and audio band energies (hot-path mutable object). |
 
 ---

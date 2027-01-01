@@ -18,6 +18,7 @@ import {
   sdParentPath,
   sdPathSegments,
   parseSizeToken,
+  formatCapacity,
   toMegabytes,
   kindPath,
   splitName,
@@ -34,24 +35,28 @@ describe('kind descriptors', () => {
       dir: '0:/pfm3',
       ext: '.bnk',
       labelKey: 'sdcard.tabBanks',
+      library: 'banks',
     });
     expect(FIRMWARE_KIND).toEqual({
       id: 'firmware',
       dir: '0:/',
       ext: '.bin',
       labelKey: 'sdcard.tabFirmware',
+      library: 'firmware',
     });
     expect(DX7_KIND).toEqual({
       id: 'dx7',
       dir: '0:/pfm3/DX7',
       ext: '.syx',
       labelKey: 'sdcard.tabDx7',
+      library: 'dx7',
     });
     expect(SCALA_KIND).toEqual({
       id: 'scala',
       dir: '0:/pfm3/scala',
       ext: '.scl',
       labelKey: 'sdcard.tabScala',
+      library: 'scala',
     });
   });
 
@@ -306,5 +311,12 @@ describe('SD paths', () => {
   it('splits the segments below the root', () => {
     expect(sdPathSegments('0:/a/b')).toEqual(['a', 'b']);
     expect(sdPathSegments(SD_ROOT)).toEqual([]);
+  });
+});
+
+describe('formatCapacity', () => {
+  it('uses MB, then GB', () => {
+    expect(formatCapacity(157 * 1024 * 1024, 'en')).toBe('157 MB');
+    expect(formatCapacity(60826 * 1024 * 1024, 'en')).toBe('59.4 GB');
   });
 });

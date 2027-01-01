@@ -10,3 +10,7 @@ coverage
 # Firmware images and release notes are bind-mounted from the host at run time.
 bin
 news
+banks
+firmware
+dx7
+scala

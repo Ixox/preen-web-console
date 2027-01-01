@@ -13,3 +13,8 @@ services:
       - ./bin:/usr/share/nginx/html/bin:ro
       # Release announcements, also edited on the host (no rebuild needed).
       - ./news:/usr/share/nginx/html/news:ro
+      # Files offered by the SD card tab (8.3 names): .bnk, .bin, .syx and .scl.
+      - ./banks:/usr/share/nginx/html/banks:ro
+      - ./firmware:/usr/share/nginx/html/firmware:ro
+      - ./dx7:/usr/share/nginx/html/dx7:ro
+      - ./scala:/usr/share/nginx/html/scala:ro

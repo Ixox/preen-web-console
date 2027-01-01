@@ -4,6 +4,22 @@ import { useTranslation } from 'react-i18next';
 import { getPreenfm3Serial } from '../serial/Preenfm3Serial';
 import { useSerialConnection } from '../serial/useSerialConnection';
 import type { DirEntry } from '../serial/preenfm3Parse';
+import { SdLibraryPanel } from './SdLibraryPanel';
+import {
+  ActionButton,
+  Count,
+  Empty,
+  ErrorLine,
+  FileColumns,
+  FileList,
+  FileName,
+  FileRow,
+  Header,
+  HeaderActions,
+  Panel,
+  Size,
+  Title,
+} from './sdFileStyles';
 import {
   SD_ROOT,
   checkPushName,
@@ -16,68 +32,6 @@ import {
   type SdFileKind,
 } from './sdCardHelpers';
 
-const Panel = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  background: ${(p) => p.theme.colors.panel};
-  border: 1px solid ${(p) => p.theme.colors.border};
-  border-radius: 8px;
-  padding: 16px;
-`;
-
-const Header = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-`;
-
-const Title = styled.div`
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  font-size: 1rem;
-  font-weight: 600;
-  color: ${(p) => p.theme.colors.text};
-`;
-
-const Count = styled.span`
-  font-family: var(--app-font-digit);
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: ${(p) => p.theme.colors.textMuted};
-`;
-
-const HeaderActions = styled.div`
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-`;
-
-const ActionButton = styled.button`
-  background: ${(p) => p.theme.colors.button};
-  color: ${(p) => p.theme.colors.text};
-  border: 1px solid ${(p) => p.theme.colors.border};
-  border-radius: 6px;
-  padding: 7px 14px;
-  font-size: 0.85rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
-
-  &:hover:not(:disabled) {
-    background: ${(p) => p.theme.colors.buttonHover};
-    border-color: ${(p) => p.theme.colors.borderHover};
-  }
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-`;
-
 const DangerButton = styled(ActionButton)`
   color: #ff7f7f;
   border-color: #7a2f2f;
@@ -87,66 +41,12 @@ const DangerButton = styled(ActionButton)`
   }
 `;
 
-const FileList = styled.div`
-  display: flex;
-  flex-direction: column;
-  border: 1px solid ${(p) => p.theme.colors.border};
-  border-radius: 6px;
-  overflow: hidden;
-  user-select: none;
-`;
-
-const FileRow = styled.button<{ $selected: boolean }>`
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  font-size: 0.85rem;
-  text-align: left;
-  color: ${(p) => p.theme.colors.text};
-  background: ${(p) => (p.$selected ? p.theme.colors.buttonHover : 'transparent')};
-  border: none;
-  border-bottom: 1px solid ${(p) => p.theme.colors.border};
-  cursor: pointer;
-
-  &:last-child {
-    border-bottom: none;
-  }
-
-  &:hover {
-    background: ${(p) => p.theme.colors.buttonHover};
-  }
-`;
-
-const FileName = styled.span`
-  flex: 1 1 auto;
+/** Folder being browsed, next to the title. */
+const CurrentPath = styled.span`
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--app-font-digit);
-`;
-
-const Size = styled.span`
-  color: ${(p) => p.theme.colors.textMuted};
-`;
-
-const Empty = styled.div`
-  padding: 20px 14px;
-  font-size: 0.85rem;
-  color: ${(p) => p.theme.colors.textMuted};
-  text-align: center;
-`;
-
-const ErrorLine = styled.div`
-  font-size: 0.8rem;
-  color: #ff7f7f;
-`;
-
-/** Folder being browsed, above the list. */
-const CurrentPath = styled.div`
   font-family: var(--app-font-digit);
   font-size: 0.78rem;
+  font-weight: 400;
   color: ${(p) => p.theme.colors.textMuted};
   overflow-wrap: anywhere;
 `;
@@ -244,6 +144,26 @@ const RenamePathHint = styled.div`
 
 const HiddenInput = styled.input`
   display: none;
+`;
+
+/** The card and, when the server has files for the section, its library. */
+const Panes = styled.div`
+  display: flex;
+  gap: 12px;
+  min-height: 0;
+
+  > * {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  @media (max-width: 900px) {
+    flex-direction: column;
+
+    > * {
+      flex: none;
+    }
+  }
 `;
 
 interface PopupState {
@@ -380,6 +300,8 @@ export function SdFilePanel({ kind, onChanged, path, onNavigate }: SdFilePanelPr
   /** Only regular files can be selected, renamed, deleted or pulled. */
   const files = useMemo(() => (entries ?? []).filter((e) => !e.isDir), [entries]);
   const rows = useMemo(() => entries ?? [], [entries]);
+  /** Upper case: the card's file system ignores the case. */
+  const cardNames = useMemo(() => new Set(files.map((f) => f.name.toUpperCase())), [files]);
   const parentPath = dir === SD_ROOT ? null : sdParentPath(dir);
   const count = files.length;
   const selectedEntries = files.filter((f) => selected.has(f.name));
@@ -523,14 +445,14 @@ export function SdFilePanel({ kind, onChanged, path, onNavigate }: SdFilePanelPr
 
       const existing = files
         .map((f) => f.name)
-        .filter((name) => entries?.some((e) => e.name === name) ?? false);
+        .filter((name) => cardNames.has(name.toUpperCase()));
       if (existing.length > 0) {
         setPendingPush({ files, existing });
         return;
       }
       await pushBatch(files);
     },
-    [anyFile, entries, kind.ext, pushBatch, showPopup, t],
+    [anyFile, cardNames, kind.ext, pushBatch, showPopup, t],
   );
 
   // ── Pull ──────────────────────────────────────────────────────────────────
@@ -715,293 +637,303 @@ export function SdFilePanel({ kind, onChanged, path, onNavigate }: SdFilePanelPr
       : null;
 
   return (
-    <Panel>
-      <Header>
-        <Title>
-          {label}
-          <Count>{count}</Count>
-        </Title>
-        <HeaderActions>
-          <ActionButton
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={!canAct}
-            title={!connected ? t('sdcard.notConnected', 'Not connected') : undefined}
-          >
-            {t('sdcard.push', 'Push')}
-          </ActionButton>
-          <ActionButton
-            type="button"
-            onClick={() => void handlePull()}
-            disabled={!canAct || selectedCount === 0}
-          >
-            {selectedCount > 1
-              ? t('sdcard.pullN', 'Pull {{count}}', { count: selectedCount })
-              : t('sdcard.pull', 'Pull')}
-          </ActionButton>
-          <ActionButton
-            type="button"
-            onClick={openRename}
-            disabled={!canAct || singleEntry === null}
-            title={
-              selectedCount > 1
-                ? t('sdcard.renameOneOnly', 'Select a single file to rename')
-                : undefined
-            }
-          >
-            {t('sdcard.rename', 'Rename')}
-          </ActionButton>
-          <DangerButton
-            type="button"
-            onClick={() => setConfirmingDelete(true)}
-            disabled={!canAct || selectedCount === 0}
-          >
-            {selectedCount > 1
-              ? t('sdcard.deleteN', 'Delete {{count}}', { count: selectedCount })
-              : t('sdcard.delete', 'Delete')}
-          </DangerButton>
-        </HeaderActions>
-      </Header>
+    <Panes>
+      <Panel>
+        <Header>
+          <Title>
+            {label}
+            <Count>{count}</Count>
+            <CurrentPath title={`${t('sdcard.currentPath')} ${dir}`}>{dir}</CurrentPath>
+          </Title>
+          <HeaderActions>
+            <ActionButton
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={!canAct}
+              title={!connected ? t('sdcard.notConnected', 'Not connected') : undefined}
+            >
+              {t('sdcard.push', 'Push')}
+            </ActionButton>
+            <ActionButton
+              type="button"
+              onClick={() => void handlePull()}
+              disabled={!canAct || selectedCount === 0}
+            >
+              {selectedCount > 1
+                ? t('sdcard.pullN', 'Pull {{count}}', { count: selectedCount })
+                : t('sdcard.pull', 'Pull')}
+            </ActionButton>
+            <ActionButton
+              type="button"
+              onClick={openRename}
+              disabled={!canAct || singleEntry === null}
+              title={
+                selectedCount > 1
+                  ? t('sdcard.renameOneOnly', 'Select a single file to rename')
+                  : undefined
+              }
+            >
+              {t('sdcard.rename', 'Rename')}
+            </ActionButton>
+            <DangerButton
+              type="button"
+              onClick={() => setConfirmingDelete(true)}
+              disabled={!canAct || selectedCount === 0}
+            >
+              {selectedCount > 1
+                ? t('sdcard.deleteN', 'Delete {{count}}', { count: selectedCount })
+                : t('sdcard.delete', 'Delete')}
+            </DangerButton>
+          </HeaderActions>
+        </Header>
 
-      <HiddenInput
-        ref={fileInputRef}
-        type="file"
-        accept={kind.ext || undefined}
-        multiple
-        onChange={(e) => {
-          const picked = Array.from(e.target.files ?? []);
-          e.target.value = '';
-          if (picked.length > 0) void handleFilesPicked(picked);
-        }}
-      />
+        <HiddenInput
+          ref={fileInputRef}
+          type="file"
+          accept={kind.ext || undefined}
+          multiple
+          onChange={(e) => {
+            const picked = Array.from(e.target.files ?? []);
+            e.target.value = '';
+            if (picked.length > 0) void handleFilesPicked(picked);
+          }}
+        />
 
-      {!connected && <Empty>{t('sdcard.notConnected', 'Not connected')}</Empty>}
+        {!connected && <Empty>{t('sdcard.notConnected', 'Not connected')}</Empty>}
 
-      {connected && error && <ErrorLine>{error}</ErrorLine>}
-      {popup && popup.kind !== 'pending' && (
-        <StatusLine $ok={popup.kind === 'ok'}>{popup.text}</StatusLine>
-      )}
-      {popup && popup.kind === 'pending' && (
-        <>
-          <StatusLine $ok>{popup.text}</StatusLine>
-          <ProgressTrack>
-            <ProgressFill $pct={popupPct} />
-          </ProgressTrack>
-        </>
-      )}
+        {connected && error && <ErrorLine>{error}</ErrorLine>}
+        {popup && popup.kind !== 'pending' && (
+          <StatusLine $ok={popup.kind === 'ok'}>{popup.text}</StatusLine>
+        )}
+        {popup && popup.kind === 'pending' && (
+          <>
+            <StatusLine $ok>{popup.text}</StatusLine>
+            <ProgressTrack>
+              <ProgressFill $pct={popupPct} />
+            </ProgressTrack>
+          </>
+        )}
 
-      {connected && !error && missingFolder && (
-        <Empty>
-          {t('sdcard.missingFolder', 'The {{dir}} folder does not exist on the device.', {
-            dir,
-          })}
-        </Empty>
-      )}
+        {connected && !error && missingFolder && (
+          <Empty>
+            {t('sdcard.missingFolder', 'The {{dir}} folder does not exist on the device.', {
+              dir,
+            })}
+          </Empty>
+        )}
 
-      {connected && !error && !missingFolder && (
-        <CurrentPath>
-          {t('sdcard.currentPath', 'Current path:')} {dir}
-        </CurrentPath>
-      )}
+        {connected && !error && !missingFolder && (
+          <FileList>
+            <FileColumns>
+              {loading && <Empty>{t('sdcard.loading', 'Loading…')}</Empty>}
+              {!loading && parentPath !== null && onNavigate ? (
+                <FileRow type="button" $selected={false} onClick={() => onNavigate(parentPath)}>
+                  <FileName>..</FileName>
+                  <Size />
+                </FileRow>
+              ) : null}
+              {!loading && rows.length === 0 && (
+                <Empty>
+                  {anyFile
+                    ? t('sdcard.emptyFolder', 'Empty folder')
+                    : t('sdcard.noFiles', 'No {{ext}} files in {{dir}}', {
+                        ext: kind.ext,
+                        dir,
+                      })}
+                </Empty>
+              )}
+              {!loading &&
+                rows.map((entry) => (
+                  <FileRow
+                    key={`${entry.isDir ? 'd' : 'f'}:${entry.name}`}
+                    type="button"
+                    $selected={!entry.isDir && selected.has(entry.name)}
+                    onClick={() => {
+                      if (entry.isDir) {
+                        if (onNavigate) onNavigate(sdChildPath(dir, entry.name));
+                      } else {
+                        toggleFile(entry.name);
+                      }
+                    }}
+                  >
+                    <FileName>{entry.isDir ? `${entry.name}/` : entry.name}</FileName>
+                    <Size $selected={selected.has(entry.name)}>
+                      {entry.isDir ? '' : `${(entry.size / 1024).toFixed(1)} KB`}
+                    </Size>
+                  </FileRow>
+                ))}
+            </FileColumns>
+          </FileList>
+        )}
 
-      {connected && !error && !missingFolder && (
-        <FileList>
-          {loading && <Empty>{t('sdcard.loading', 'Loading…')}</Empty>}
-          {!loading && parentPath !== null && onNavigate ? (
-            <FileRow type="button" $selected={false} onClick={() => onNavigate(parentPath)}>
-              <FileName>..</FileName>
-              <Size />
-            </FileRow>
-          ) : null}
-          {!loading && rows.length === 0 && (
-            <Empty>
-              {anyFile
-                ? t('sdcard.emptyFolder', 'Empty folder')
-                : t('sdcard.noFiles', 'No {{ext}} files in {{dir}}', {
-                    ext: kind.ext,
-                    dir,
-                  })}
-            </Empty>
-          )}
-          {!loading &&
-            rows.map((entry) => (
-              <FileRow
-                key={`${entry.isDir ? 'd' : 'f'}:${entry.name}`}
-                type="button"
-                $selected={!entry.isDir && selected.has(entry.name)}
-                onClick={() => {
-                  if (entry.isDir) {
-                    if (onNavigate) onNavigate(sdChildPath(dir, entry.name));
-                  } else {
-                    toggleFile(entry.name);
-                  }
-                }}
-              >
-                <FileName>{entry.isDir ? `${entry.name}/` : entry.name}</FileName>
-                <Size>{entry.isDir ? '' : `${(entry.size / 1024).toFixed(1)} KB`}</Size>
-              </FileRow>
-            ))}
-        </FileList>
-      )}
+        {confirmingDelete && selectedEntries.length > 0 && (
+          <Overlay onClick={() => !busy && setConfirmingDelete(false)}>
+            <Modal onClick={(e) => e.stopPropagation()}>
+              <ModalHeader>
+                {selectedEntries.length > 1
+                  ? t('sdcard.deleteConfirmTitleMany', 'Delete {{count}} files?', {
+                      count: selectedEntries.length,
+                    })
+                  : t('sdcard.deleteConfirmTitle', 'Delete {{name}}?', {
+                      name: selectedEntries[0].name,
+                    })}
+              </ModalHeader>
+              <ModalBody>
+                {selectedEntries.length > 1
+                  ? t(
+                      'sdcard.deleteConfirmBodyMany',
+                      'These {{count}} files will be downloaded to your computer, then deleted from the device SD card.',
+                      { count: selectedEntries.length },
+                    )
+                  : t(
+                      'sdcard.deleteConfirmBody',
+                      'The file {{name}} will be downloaded to your computer, then deleted from the device SD card.',
+                      { name: selectedEntries[0].name },
+                    )}
+                {selectedEntries.length > 1 && (
+                  <ul style={{ margin: '10px 0 0', paddingLeft: 20 }}>
+                    {selectedEntries.map((entry) => (
+                      <li key={entry.name}>{entry.name}</li>
+                    ))}
+                  </ul>
+                )}
+              </ModalBody>
+              <ModalActions>
+                <ActionButton
+                  type="button"
+                  onClick={() => setConfirmingDelete(false)}
+                  disabled={busy}
+                >
+                  {t('sdcard.cancel', 'Cancel')}
+                </ActionButton>
+                <DangerButton
+                  type="button"
+                  onClick={() => void handleConfirmDelete()}
+                  disabled={busy}
+                >
+                  {busy
+                    ? t('sdcard.deletingShort', 'Deleting…')
+                    : t('sdcard.delete', 'Delete')}
+                </DangerButton>
+              </ModalActions>
+            </Modal>
+          </Overlay>
+        )}
 
-      {confirmingDelete && selectedEntries.length > 0 && (
-        <Overlay onClick={() => !busy && setConfirmingDelete(false)}>
-          <Modal onClick={(e) => e.stopPropagation()}>
-            <ModalHeader>
-              {selectedEntries.length > 1
-                ? t('sdcard.deleteConfirmTitleMany', 'Delete {{count}} files?', {
-                    count: selectedEntries.length,
-                  })
-                : t('sdcard.deleteConfirmTitle', 'Delete {{name}}?', {
-                    name: selectedEntries[0].name,
-                  })}
-            </ModalHeader>
-            <ModalBody>
-              {selectedEntries.length > 1
-                ? t(
-                    'sdcard.deleteConfirmBodyMany',
-                    'These {{count}} files will be downloaded to your computer, then deleted from the device SD card.',
-                    { count: selectedEntries.length },
-                  )
-                : t(
-                    'sdcard.deleteConfirmBody',
-                    'The file {{name}} will be downloaded to your computer, then deleted from the device SD card.',
-                    { name: selectedEntries[0].name },
-                  )}
-              {selectedEntries.length > 1 && (
+        {pendingPush && (
+          <Overlay onClick={() => !busy && setPendingPush(null)}>
+            <Modal onClick={(e) => e.stopPropagation()}>
+              <ModalHeader>
+                {t('sdcard.overwriteTitle', 'Overwrite {{count}} existing file(s)?', {
+                  count: pendingPush.existing.length,
+                })}
+              </ModalHeader>
+              <ModalBody>
+                {t(
+                  'sdcard.overwriteBody',
+                  '{{count}} of the {{total}} selected file(s) already exist on the device:',
+                  { count: pendingPush.existing.length, total: pendingPush.files.length },
+                )}
                 <ul style={{ margin: '10px 0 0', paddingLeft: 20 }}>
-                  {selectedEntries.map((entry) => (
-                    <li key={entry.name}>{entry.name}</li>
+                  {pendingPush.existing.map((name) => (
+                    <li key={name}>{name}</li>
                   ))}
                 </ul>
-              )}
-            </ModalBody>
-            <ModalActions>
-              <ActionButton
-                type="button"
-                onClick={() => setConfirmingDelete(false)}
-                disabled={busy}
-              >
-                {t('sdcard.cancel', 'Cancel')}
-              </ActionButton>
-              <DangerButton
-                type="button"
-                onClick={() => void handleConfirmDelete()}
-                disabled={busy}
-              >
-                {busy
-                  ? t('sdcard.deletingShort', 'Deleting…')
-                  : t('sdcard.delete', 'Delete')}
-              </DangerButton>
-            </ModalActions>
-          </Modal>
-        </Overlay>
-      )}
+              </ModalBody>
+              <ModalActions>
+                <ActionButton
+                  type="button"
+                  onClick={() => setPendingPush(null)}
+                  disabled={busy}
+                >
+                  {t('sdcard.cancel', 'Cancel')}
+                </ActionButton>
+                <ActionButton
+                  type="button"
+                  onClick={() => {
+                    const { files, existing } = pendingPush;
+                    setPendingPush(null);
+                    void pushBatch(files.filter((f) => !existing.includes(f.name)));
+                  }}
+                  disabled={busy}
+                >
+                  {t('sdcard.skipExisting', 'Skip existing')}
+                </ActionButton>
+                <ActionButton
+                  type="button"
+                  onClick={() => {
+                    const { files } = pendingPush;
+                    setPendingPush(null);
+                    void pushBatch(files);
+                  }}
+                  disabled={busy}
+                >
+                  {t('sdcard.overwriteAll', 'Overwrite all')}
+                </ActionButton>
+              </ModalActions>
+            </Modal>
+          </Overlay>
+        )}
 
-      {pendingPush && (
-        <Overlay onClick={() => !busy && setPendingPush(null)}>
-          <Modal onClick={(e) => e.stopPropagation()}>
-            <ModalHeader>
-              {t('sdcard.overwriteTitle', 'Overwrite {{count}} existing file(s)?', {
-                count: pendingPush.existing.length,
-              })}
-            </ModalHeader>
-            <ModalBody>
-              {t(
-                'sdcard.overwriteBody',
-                '{{count}} of the {{total}} selected file(s) already exist on the device:',
-                { count: pendingPush.existing.length, total: pendingPush.files.length },
-              )}
-              <ul style={{ margin: '10px 0 0', paddingLeft: 20 }}>
-                {pendingPush.existing.map((name) => (
-                  <li key={name}>{name}</li>
-                ))}
-              </ul>
-            </ModalBody>
-            <ModalActions>
-              <ActionButton
-                type="button"
-                onClick={() => setPendingPush(null)}
-                disabled={busy}
-              >
-                {t('sdcard.cancel', 'Cancel')}
-              </ActionButton>
-              <ActionButton
-                type="button"
-                onClick={() => {
-                  const { files, existing } = pendingPush;
-                  setPendingPush(null);
-                  void pushBatch(files.filter((f) => !existing.includes(f.name)));
-                }}
-                disabled={busy}
-              >
-                {t('sdcard.skipExisting', 'Skip existing')}
-              </ActionButton>
-              <ActionButton
-                type="button"
-                onClick={() => {
-                  const { files } = pendingPush;
-                  setPendingPush(null);
-                  void pushBatch(files);
-                }}
-                disabled={busy}
-              >
-                {t('sdcard.overwriteAll', 'Overwrite all')}
-              </ActionButton>
-            </ModalActions>
-          </Modal>
-        </Overlay>
+        {renaming && singleEntry && (
+          <Overlay onClick={() => !busy && setRenaming(false)}>
+            <Modal onClick={(e) => e.stopPropagation()}>
+              <ModalHeader>{t('sdcard.renameTitle', 'Rename file')}</ModalHeader>
+              <ModalBody>
+                {t('sdcard.renameBody', 'Name without the extension:')}
+                <RenameInput
+                  value={renameValue}
+                  autoFocus
+                  spellCheck={false}
+                  maxLength={8}
+                  disabled={busy}
+                  onChange={(e) => setRenameValue(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleRename();
+                    } else if (e.key === 'Escape') {
+                      setRenaming(false);
+                    }
+                  }}
+                />
+                <RenamePathHint>
+                  {kindPath(kindAt, `${renameValue.trim()}${renameExt}`)}
+                </RenamePathHint>
+                {renameError ? <ErrorLine>{renameError}</ErrorLine> : null}
+              </ModalBody>
+              <ModalActions>
+                <ActionButton
+                  type="button"
+                  onClick={() => setRenaming(false)}
+                  disabled={busy}
+                >
+                  {t('sdcard.cancel', 'Cancel')}
+                </ActionButton>
+                <ActionButton
+                  type="button"
+                  onClick={() => void handleRename()}
+                  disabled={busy || !renameValue.trim()}
+                >
+                  {busy
+                    ? t('sdcard.renaming', 'Renaming…')
+                    : t('sdcard.rename', 'Rename')}
+                </ActionButton>
+              </ModalActions>
+            </Modal>
+          </Overlay>
+        )}
+      </Panel>
+      {kind.library && (
+        <SdLibraryPanel
+          folder={kind.library}
+          ext={kind.ext}
+          cardNames={cardNames}
+          disabled={!canAct || loading || missingFolder}
+          onCopy={handleFilesPicked}
+        />
       )}
-
-      {renaming && singleEntry && (
-        <Overlay onClick={() => !busy && setRenaming(false)}>
-          <Modal onClick={(e) => e.stopPropagation()}>
-            <ModalHeader>{t('sdcard.renameTitle', 'Rename file')}</ModalHeader>
-            <ModalBody>
-              {t('sdcard.renameBody', 'Name without the extension:')}
-              <RenameInput
-                value={renameValue}
-                autoFocus
-                spellCheck={false}
-                maxLength={8}
-                disabled={busy}
-                onChange={(e) => setRenameValue(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    void handleRename();
-                  } else if (e.key === 'Escape') {
-                    setRenaming(false);
-                  }
-                }}
-              />
-              <RenamePathHint>
-                {kindPath(kindAt, `${renameValue.trim()}${renameExt}`)}
-              </RenamePathHint>
-              {renameError ? <ErrorLine>{renameError}</ErrorLine> : null}
-            </ModalBody>
-            <ModalActions>
-              <ActionButton
-                type="button"
-                onClick={() => setRenaming(false)}
-                disabled={busy}
-              >
-                {t('sdcard.cancel', 'Cancel')}
-              </ActionButton>
-              <ActionButton
-                type="button"
-                onClick={() => void handleRename()}
-                disabled={busy || !renameValue.trim()}
-              >
-                {busy
-                  ? t('sdcard.renaming', 'Renaming…')
-                  : t('sdcard.rename', 'Rename')}
-              </ActionButton>
-            </ModalActions>
-          </Modal>
-        </Overlay>
-      )}
-    </Panel>
+    </Panes>
   );
 }
 
