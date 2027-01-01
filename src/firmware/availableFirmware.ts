@@ -81,7 +81,7 @@ export function pickLatestSmallFirmware(names: readonly string[]): AvailableFirm
 }
 
 /** Engines built into the firmware, in display order. */
-export const FIRMWARE_ENGINES = ['PFM3', 'PreenSamp', 'DX7', '909', 'TB-303', 'JT-8000', 'BYOS'] as const;
+export const FIRMWARE_ENGINES = ['preenFM3', 'preenSamp', 'preenWave', 'DX7', '909', 'TB-303', 'JT-8000', 'BYOS'] as const;
 
 export function formatFirmwareVersion(fw: AvailableFirmware): string {
   return `${fw.major}.${fw.minor}${fw.revision}`;
