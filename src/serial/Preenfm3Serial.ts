@@ -2,6 +2,15 @@ import { ByteQueue } from './ByteQueue';
 import type { SerialPort } from './webSerial';
 import { BUILTIN_WAVE_MAX, isBuiltinWaveTarget } from './wavImport';
 import { debugLog } from '../utils/debug';
+import { crc32Hex } from '../utils/crc32';
+import {
+  BLOCK_READ_BYTES,
+  chooseDownloadMode,
+  losesSerialData,
+  parseBlockHeader,
+  type BlockHeader,
+  type DownloadMode,
+} from './blockRead';
 import { parseSdSize, type SdSizeInfo } from '../screens/sdCardHelpers';
 import { describeParam } from './pfm3Params';
 import {
@@ -76,6 +85,8 @@ export interface Preenfm3SerialEvents {
   paramEvent: ParamEvent;
   notification: StateNotification;
   meters: MeterReading[];
+  /** Mode of the running download, null when it ends. */
+  download: DownloadMode | null;
 }
 
 type Listener<K extends keyof Preenfm3SerialEvents> = (payload: Preenfm3SerialEvents[K]) => void;
@@ -172,6 +183,8 @@ type FirmwareDumpState = 'header' | 'body' | 'crc' | 'ok' | null;
 
 const FILE_PUSH_MAX_BYTES = 32 * 1024 * 1024;
 const FILE_PUSH_CHUNK = 4096;
+/** Last line the device sends before it resets into the bootloader. */
+const FLASH_ACK = 'OK flashing';
 /** Silence that marks the end of an abandoned binary body. */
 const BODY_QUIET_MS = 500;
 /** Chrome defaults to 255 bytes, far less than one dump. */
@@ -179,6 +192,30 @@ const SERIAL_BUFFER_BYTES = 64 * 1024;
 
 /** The screenshot started, then its image data could not be read. */
 class BrokenShotError extends Error {}
+
+interface BlockReadResult extends BlockHeader {
+  body: Uint8Array;
+}
+
+interface BlockEntry {
+  header: BlockHeader | null;
+  body: Uint8Array | null;
+  resolve: (block: BlockReadResult) => void;
+  reject: (err: Error) => void;
+}
+
+type BlockState = 'header' | 'body' | 'trailer' | null;
+
+/** The device answered `ERR …`: asking again would not help. */
+class BlockRefusedError extends Error {}
+
+/** User tables: 21..26 are waveforms, 31..34 envelopes. */
+const ENV_TARGET_MIN = 31;
+
+const BLOCK_TIMEOUT_MS = 2000;
+const BLOCK_RETRIES = 3;
+/** Lets the end of a broken block arrive before it is thrown away. */
+const BLOCK_SETTLE_MS = 200;
 
 type DumpState = 'header' | 'body' | 'trailer' | null;
 
@@ -218,6 +255,8 @@ export class Preenfm3Serial {
   private connected = false;
   private busy = false;
   private disconnecting = false;
+  /** A firmware flash was sent: losing the port is the expected outcome. */
+  private rebootExpected = false;
   private disconnectPromise: Promise<void> | null = null;
   private session = 0;
   private cmdChain: Promise<unknown> = Promise.resolve();
@@ -240,6 +279,11 @@ export class Preenfm3Serial {
   private fwDumpReq: FirmwareDumpEntry | null = null;
   private fwDumpState: FirmwareDumpState = null;
   private fwDumpTimer: ReturnType<typeof setTimeout> | null = null;
+  private blockReq: BlockEntry | null = null;
+  private blockState: BlockState = null;
+  private blockTimer: ReturnType<typeof setTimeout> | null = null;
+  private blockDownload = false;
+  private downloadMode: DownloadMode | null = null;
   private cancelRequested = false;
   private presetReq: PresetDumpEntry | null = null;
   private presetState: PresetDumpState = null;
@@ -269,6 +313,10 @@ export class Preenfm3Serial {
 
   get consoleProtocolVersion(): number | null {
     return this.consoleVersion;
+  }
+
+  get activeDownload(): DownloadMode | null {
+    return this.downloadMode;
   }
 
   getSnapshot(): Preenfm3Snapshot {
@@ -435,10 +483,18 @@ export class Preenfm3Serial {
     // command is still running simply queues instead of being dropped.
     this.setBusy(true);
     const key = cmd.trim().toLowerCase();
+    if (key === 'firmware flash') {
+      if (!quiet) this.log('pfm3 > ' + cmd);
+      // Already logged, and a typed command has no caller to inform.
+      await this.flashFirmware().catch(() => undefined);
+      return;
+    }
     try {
       if (!quiet) this.log('pfm3 > ' + cmd);
       // Lines are already streamed into the log by `dispatchLine`.
-      const lines = await this.withLock(() => this.rawCommand(cmd));
+      const lines = await this.withLock(() =>
+        /^ls(\s|$)/.test(key) ? this.runTypedListing(cmd) : this.rawCommand(cmd),
+      );
       const hasError = lines.some((line) => line.startsWith('ERR '));
       if (quiet && hasError) {
         for (const line of lines) this.log(line, 'err');
@@ -462,6 +518,33 @@ export class Preenfm3Serial {
     } finally {
       this.setBusy(false);
     }
+  }
+
+  /**
+   * Flash the uploaded firmware. The device acknowledges, then resets into its
+   * bootloader, so a connection lost once the command is sent is a success.
+   * Rejects when the device refuses or does not answer.
+   */
+  async flashFirmware(): Promise<void> {
+    this.setBusy(true);
+    try {
+      const lines = await this.withLock(() => {
+        this.rebootExpected = this.connected;
+        return this.rawCommand('firmware flash', 10000, true);
+      });
+      const refusal = lines.find((line) => line.startsWith('ERR '));
+      if (refusal) throw new Error(refusal);
+    } catch (e) {
+      const err = e as Error;
+      if (!this.rebootExpected || err.message !== 'closed') {
+        this.rebootExpected = false;
+        this.log('Firmware flash failed: ' + err.message, 'err');
+        throw err;
+      }
+    } finally {
+      this.setBusy(false);
+    }
+    this.log('Device is rebooting to flash the firmware. Reconnect when it is back.', 'ok');
   }
 
   async loadPresets(cmd = 'dump 10', echo = false): Promise<void> {
@@ -571,7 +654,7 @@ export class Preenfm3Serial {
     const cmd = compressed ? 'pc' : 'ps';
     if (!quiet) this.log('pfm3 > ' + cmd);
     try {
-      await this.withLock(() => this.rawShot(cmd));
+      await this.withLock(() => this.readShotImage(cmd));
       if (!quiet) this.log('Screenshot: ' + (compressed ? 'compressed' : 'raw'), 'ok');
     } catch (e) {
       // A failed capture is not fatal: keep the connection and let the caller
@@ -627,6 +710,80 @@ export class Preenfm3Serial {
     });
   }
 
+  /** Read in blocks where serial data gets lost, else, or if refused, normally. */
+  private async preferBlocks<T>(
+    blocks: () => Promise<T>,
+    normal: () => Promise<T>,
+  ): Promise<T> {
+    if (this.pickDownloadMode() === 'blocks') {
+      try {
+        return await blocks();
+      } catch (e) {
+        // The first firmwares with `rblock` only read files and the firmware.
+        if (!(e instanceof BlockRefusedError)) throw e;
+      }
+    }
+    return normal();
+  }
+
+  private readUserTable(target: number): Promise<UserTableDump> {
+    return this.preferBlocks(
+      async () => {
+        // The body alone, without the `D …` header: a 4-byte name, then floats.
+        const body = await this.readInBlocks(`dump ${target}`, null);
+        const kind = target >= ENV_TARGET_MIN ? 'env' : 'wave';
+        return parseUserTableBody(body, (body.length - 4) / 4, kind, target);
+      },
+      () => this.rawDump(target),
+    );
+  }
+
+  private readPreset(timbre: number): Promise<PresetDumpResult> {
+    return this.preferBlocks(
+      async () => {
+        const body = await this.readInBlocks(`dump ${timbre}`, null);
+        return { timbre, records: parsePresetRecords(body, Math.floor(body.length / 4)) };
+      },
+      () => this.rawPresetDump(timbre),
+    );
+  }
+
+  private readShotImage(cmd: string): Promise<void> {
+    return this.preferBlocks(
+      async () => {
+        const body = await this.readInBlocks('shot', null);
+        if (body.length !== SHOT_BYTES) throw new BrokenShotError('unexpected size');
+        const rgba = decodeRawShot(body, SHOT_W, SHOT_H);
+        this.setScreenshot({ width: SHOT_W, height: SHOT_H, rgba });
+      },
+      () => this.rawShot(cmd),
+    );
+  }
+
+  /** Lines of `ls <path>`, `OK` included, as the normal command returns them. */
+  private async readListing(path: string): Promise<string[]> {
+    const text = textDecoder.decode(await this.readInBlocks(`ls ${path}`, null));
+    return [...text.split('\n').filter(Boolean), 'OK'];
+  }
+
+  /** `ls` typed in the console: its path may be missing or relative. */
+  private runTypedListing(cmd: string): Promise<string[]> {
+    return this.preferBlocks(
+      async () => {
+        let path = cmd.trim().slice(2).trim();
+        if (path.startsWith('/')) path = `0:${path}`;
+        if (!path.startsWith('0:')) {
+          const [folder] = await this.rawCommand('pwd', undefined, true);
+          path = path ? `${folder.replace(/\/$/, '')}/${path}` : folder;
+        }
+        const lines = await this.readListing(path);
+        for (const line of lines) this.log(line);
+        return lines;
+      },
+      () => this.rawCommand(cmd),
+    );
+  }
+
   /**
    * Dump a user oscillator/envelope table over the serial console.
    * `target` is 21..26 (osc) or 31..34 (env).
@@ -637,8 +794,7 @@ export class Preenfm3Serial {
     // commands. `withLock` serialises us behind them.
     this.setBusy(true);
     try {
-      const dump = await this.withLock(() => this.rawDump(target));
-      return dump;
+      return await this.withLock(() => this.readUserTable(target));
     } finally {
       this.setBusy(false);
     }
@@ -897,12 +1053,144 @@ export class Preenfm3Serial {
     if (!this.connected) throw new Error('not connected');
     this.setBusy(true);
     try {
-      const lines = await this.withLock(() => this.rawCommand(`ls ${path}`, 10000));
+      const lines = await this.withLock(() =>
+        this.preferBlocks(
+          () => this.readListing(path),
+          () => this.rawCommand(`ls ${path}`, 10000),
+        ),
+      );
       const err = lines.find((line) => line.startsWith('ERR '));
       if (err) throw new Error(err);
       return parseDirEntries(lines);
     } finally {
       this.setBusy(false);
+    }
+  }
+
+  /** Run a download in the mode this browser and firmware need. */
+  private async download<T>(
+    stream: () => Promise<T>,
+    blocks: () => Promise<T>,
+  ): Promise<T> {
+    if (!this.connected) throw new Error('not connected');
+    this.setBusy(true);
+    try {
+      return await this.withLock(async () => {
+        this.cancelRequested = false;
+        const mode = this.pickDownloadMode();
+        this.setDownloadMode(mode);
+        this.blockDownload = mode === 'blocks';
+        try {
+          return await (mode === 'blocks' ? blocks() : stream());
+        } catch (e) {
+          if (mode === 'unsafe' && (e as Error).message === 'timeout') {
+            throw new Error(
+              'timeout: Chrome loses data on macOS. Update the preenfm3 firmware, or use Firefox.',
+            );
+          }
+          throw e;
+        } finally {
+          this.blockDownload = false;
+          this.setDownloadMode(null);
+        }
+      });
+    } finally {
+      this.setBusy(false);
+    }
+  }
+
+  private pickDownloadMode(): DownloadMode {
+    // `?rblock=1` forces the block mode on any computer, for testing.
+    const search = typeof window === 'undefined' ? '' : (window.location?.search ?? '');
+    return chooseDownloadMode(
+      this.consoleVersion,
+      losesSerialData(navigator),
+      new URLSearchParams(search).get('rblock') === '1',
+    );
+  }
+
+  private setDownloadMode(mode: DownloadMode | null): void {
+    this.downloadMode = mode;
+    this.emit('download', mode);
+  }
+
+  // ── Block read (`rblock`), see doc/block_read_protocol.md ──────────────────
+
+  private clearBlock(): BlockEntry | null {
+    if (this.blockTimer !== null) clearTimeout(this.blockTimer);
+    this.blockTimer = null;
+    const req = this.blockReq;
+    this.blockReq = null;
+    this.blockState = null;
+    return req;
+  }
+
+  private failBlock(err: Error): void {
+    this.clearBlock()?.reject(err);
+  }
+
+  private requestBlock(offset: number, target: string): Promise<BlockReadResult> {
+    return new Promise((resolve, reject) => {
+      if (!this.connected) {
+        reject(new Error('not connected'));
+        return;
+      }
+      this.blockReq = { header: null, body: null, resolve, reject };
+      this.blockState = 'header';
+      this.blockTimer = setTimeout(() => this.failBlock(new Error('timeout')), BLOCK_TIMEOUT_MS);
+      this.sendLine(`rblock ${offset} ${BLOCK_READ_BYTES} ${target}`, true).catch((e: Error) =>
+        this.failBlock(e),
+      );
+    });
+  }
+
+  private async readBlock(offset: number, target: string): Promise<BlockReadResult> {
+    const session = this.session;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const block = await this.requestBlock(offset, target);
+        const expected = Math.min(BLOCK_READ_BYTES, Math.max(0, block.total - offset));
+        if (block.offset !== offset || block.count !== expected) throw new Error('unexpected block');
+        if (crc32Hex(block.body) !== block.crc) throw new Error('bad block CRC');
+        return block;
+      } catch (e) {
+        if (!this.connected || session !== this.session) throw e;
+        if (e instanceof BlockRefusedError) throw e;
+        // Even when giving up: leftovers would end up in the next reply.
+        await new Promise((r) => setTimeout(r, BLOCK_SETTLE_MS));
+        this.queue?.clear();
+        if (this.cancelRequested) throw new TransferCancelledError();
+        if (attempt >= BLOCK_RETRIES) throw e;
+      }
+    }
+  }
+
+  private async readInBlocks(
+    target: string,
+    onProgress: TransferProgress | null,
+  ): Promise<Uint8Array> {
+    try {
+      const first = await this.readBlock(0, target);
+      const { total } = first;
+      const bytes = new Uint8Array(total);
+      bytes.set(first.body);
+      let received = first.count;
+      let reported = 0;
+      onProgress?.(received, total);
+      while (received < total) {
+        if (this.cancelRequested) throw new TransferCancelledError();
+        const block = await this.readBlock(received, target);
+        if (block.total !== total) throw new Error('file changed during the transfer');
+        bytes.set(block.body, received);
+        received += block.count;
+        if (received - reported >= FILE_PUSH_CHUNK || received === total) {
+          reported = received;
+          onProgress?.(received, total);
+        }
+      }
+      return bytes;
+    } finally {
+      this.cancelRequested = false;
     }
   }
 
@@ -952,20 +1240,16 @@ export class Preenfm3Serial {
   /**
    * Download a file from the device SD card (`pull <path>`).
    * The firmware replies `PULL <bytes>`, streams exactly that many raw bytes,
-   * then replies `OK`.
+   * then replies `OK`. Chrome on macOS reads it with `rblock` instead.
    */
   async pullFile(
     remotePath: string,
     onProgress?: TransferProgress,
   ): Promise<Uint8Array> {
-    if (!this.connected) throw new Error('not connected');
-    this.cancelRequested = false;
-    this.setBusy(true);
-    try {
-      return await this.withLock(() => this.rawPull(remotePath, onProgress ?? null));
-    } finally {
-      this.setBusy(false);
-    }
+    return this.download(
+      () => this.rawPull(remotePath, onProgress ?? null),
+      () => this.readInBlocks(remotePath, onProgress ?? null),
+    );
   }
 
   // ── Firmware image dump (`firmware dump`) ──────────────────────────────────
@@ -1026,14 +1310,14 @@ export class Preenfm3Serial {
    * `FW <bytes> <version>`, the raw body, `C <crc32>`, then `OK`.
    */
   async dumpFirmware(onProgress?: TransferProgress): Promise<FirmwareDump> {
-    if (!this.connected) throw new Error('not connected');
-    this.cancelRequested = false;
-    this.setBusy(true);
-    try {
-      return await this.withLock(() => this.rawFirmwareDump(onProgress ?? null));
-    } finally {
-      this.setBusy(false);
-    }
+    return this.download(
+      () => this.rawFirmwareDump(onProgress ?? null),
+      async () => {
+        const bytes = await this.readInBlocks('firmware', onProgress ?? null);
+        const version = this.statusKV.find(([key]) => key === 'firmware')?.[1] ?? '';
+        return { bytes, version, crc: crc32Hex(bytes) };
+      },
+    );
   }
 
   // ── Transfer cancellation ──────────────────────────────────────────────────
@@ -1046,6 +1330,11 @@ export class Preenfm3Serial {
   requestCancel(): boolean {
     const deviceToHost = this.pullReq !== null || this.fwDumpReq !== null;
     const hostToDevice = this.filePushReq !== null;
+    if (this.blockDownload) {
+      // Nothing is streaming: just stop asking for blocks.
+      this.cancelRequested = true;
+      return true;
+    }
     if (!deviceToHost && !hostToDevice) return false;
     this.cancelRequested = true;
     if (deviceToHost) void this.sendCancelByte();
@@ -1166,7 +1455,7 @@ export class Preenfm3Serial {
     // commands. `withLock` serialises us behind them.
     this.setBusy(true);
     try {
-      return await this.withLock(() => this.rawPresetDump(timbre));
+      return await this.withLock(() => this.readPreset(timbre));
     } finally {
       this.setBusy(false);
     }
@@ -1274,6 +1563,28 @@ export class Preenfm3Serial {
         else if (line.startsWith('ERR ')) this.failFilePush(new Error(line));
         return;
       }
+      return;
+    }
+    if (this.blockReq) {
+      if (this.blockState === 'header') {
+        // Late ack of a fire-and-forget command.
+        if (line === 'OK') return;
+        if (line.startsWith('ERR ')) {
+          this.failBlock(line === 'ERR busy' ? new Error(line) : new BlockRefusedError(line));
+          return;
+        }
+        const header = parseBlockHeader(line);
+        if (!header || header.count > BLOCK_READ_BYTES) {
+          this.failBlock(new Error('bad block header'));
+          return;
+        }
+        this.blockReq.header = header;
+        this.blockState = 'body';
+        return;
+      }
+      const { header, body } = this.blockReq;
+      if (line === 'OK' && header && body) this.clearBlock()?.resolve({ ...header, body });
+      else this.failBlock(new Error('bad block trailer'));
       return;
     }
     if (this.pullReq) {
@@ -1408,7 +1719,7 @@ export class Preenfm3Serial {
       entry.lines.push(line);
       if (entry.stream) this.log(line, line.startsWith('ERR ') ? 'err' : '');
       entry.onLine?.(line);
-      if (line === 'OK' || line.startsWith('ERR ')) {
+      if (line === 'OK' || line === FLASH_ACK || line.startsWith('ERR ')) {
         this.pending = null;
         if (entry.timer) clearTimeout(entry.timer);
         entry.resolve(entry.lines);
@@ -1465,6 +1776,17 @@ export class Preenfm3Serial {
           this.dumpReq.body = body;
           this.dumpState = 'trailer';
           this.dumpTimer = setTimeout(() => this.failDump(new Error('timeout')), 10000);
+          continue;
+        }
+        if (this.blockState === 'body' && this.blockReq?.header) {
+          const req = this.blockReq;
+          try {
+            req.body = await queue.readExactly(this.blockReq.header.count, BLOCK_TIMEOUT_MS);
+            if (this.blockReq === req) this.blockState = 'trailer';
+          } catch (e) {
+            // `readBlock` asks for the same block again.
+            if (this.blockReq === req) this.failBlock(e as Error);
+          }
           continue;
         }
         if (this.pullState === 'body' && this.pullReq) {
@@ -1711,6 +2033,7 @@ export class Preenfm3Serial {
     }
 
     this.connected = true;
+    this.rebootExpected = false;
     this.busy = false;
     this.pending = null;
     this.shotReq = null;
@@ -1769,7 +2092,7 @@ export class Preenfm3Serial {
     if (!serial || this.detachDisconnect) return;
     const handler = (event: Event) => {
       if (this.port && (event.target as unknown) === this.port) {
-        this.log('Device disconnected.', 'warn');
+        if (!this.rebootExpected) this.log('Device disconnected.', 'warn');
         void this.disconnect();
       }
     };
@@ -1785,10 +2108,10 @@ export class Preenfm3Serial {
         if (value && value.length && this.queue) this.queue.push(value);
       }
     } catch (e) {
-      if (this.connected) this.log('Read error: ' + (e as Error).message, 'err');
+      if (this.connected && !this.rebootExpected) this.log('Read error: ' + (e as Error).message, 'err');
     } finally {
       if (this.connected) {
-        this.log('Serial port closed.', 'warn');
+        if (!this.rebootExpected) this.log('Serial port closed.', 'warn');
         await this.disconnect();
       }
     }
@@ -1818,6 +2141,7 @@ export class Preenfm3Serial {
     if (this.dumpReq) this.failDump(new Error('closed'));
     if (this.pushReq) this.failPush(new Error('closed'));
     if (this.filePushReq) this.failFilePush(new Error('closed'));
+    if (this.blockReq) this.failBlock(new Error('closed'));
     if (this.pullReq) this.failPull(new Error('closed'));
     if (this.fwDumpReq) this.failFirmwareDump(new Error('closed'));
     if (this.presetReq) this.failPreset(new Error('closed'));

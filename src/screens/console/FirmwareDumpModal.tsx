@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
+import { DownloadNotice } from '../../components/DownloadNotice';
 import { getPreenfm3Serial } from '../../serial/Preenfm3Serial';
 
 const Overlay = styled.div`
@@ -230,6 +231,8 @@ export function FirmwareDumpModal({ onClose }: { onClose: () => void }) {
             {pct.toFixed(0)} % - {(progress.loaded / (1024 * 1024)).toFixed(2)} /{' '}
             {(progress.total / (1024 * 1024)).toFixed(2)} MB
           </Percent>
+
+          <DownloadNotice sticky />
 
           {phase === 'done' && result ? (
             <ResultBox>

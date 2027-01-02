@@ -17,6 +17,7 @@ import {
   type RampDirection,
 } from '../rompler/sampleOps';
 import { playChannels, stopPlayback } from '../rompler/playback';
+import { DownloadNotice } from '../components/DownloadNotice';
 import { getPreenfm3Serial, TransferCancelledError } from '../serial/Preenfm3Serial';
 import { useSerialConnection } from '../serial/useSerialConnection';
 import type { DirEntry } from '../serial/preenfm3Parse';
@@ -805,6 +806,7 @@ export function RomplerEditor() {
               <ProgressFill $pct={popupPct} $kind={popup.kind} />
             </ProgressTrack>
           )}
+          <DownloadNotice />
           {popup.kind === 'pending' && (
             <PopupCancel type="button" onClick={() => getPreenfm3Serial().requestCancel()}>
               {t('rompler.cancel', 'Cancel')}

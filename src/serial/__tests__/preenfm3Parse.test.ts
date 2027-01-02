@@ -8,6 +8,7 @@ import {
   parseNotificationLine,
   parseUserTableBody,
   parseUserTableHeader,
+  readEngines,
 } from '../preenfm3Parse';
 
 describe('parseKV', () => {
@@ -20,6 +21,17 @@ describe('parseKV', () => {
 
   it('keeps a bare token as key with empty value', () => {
     expect(parseKV(['standalone'])).toEqual([['standalone', '']]);
+  });
+});
+
+describe('readEngines', () => {
+  it('lists the engines built into the firmware', () => {
+    expect(readEngines(parseKV(['firmware v1.99h', 'engines PFM3 SAMP', 'OK']))).toEqual(['PFM3', 'SAMP']);
+    expect(readEngines(parseKV(['engines BYOS']))).toEqual(['BYOS']);
+  });
+
+  it('is empty when the firmware does not report them', () => {
+    expect(readEngines(parseKV(['firmware v1.99f', 'mode mixer']))).toEqual([]);
   });
 });
 

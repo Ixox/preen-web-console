@@ -62,7 +62,8 @@ export function isNewerVersion(a: FirmwareVersion, b: FirmwareVersion): boolean 
 
 /**
  * True on the `_small` build, which reports the same version as the full one.
- * BYOS is its only engine, so all the instruments use it.
+ * BYOS is its only engine. `engines` is the list from `status`, or the engines
+ * in use when the firmware is too old to report it.
  */
 export function isMinimalFirmware(engines: readonly string[]): boolean {
   return engines.length > 0 && engines.every((engine) => engine.trim().toUpperCase() === 'BYOS');

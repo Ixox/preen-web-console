@@ -298,6 +298,7 @@ transport → codec `decode` → `IncomingEvent` → store/UI.
 | `SerialSynthClient.ts` | `BaseSynthClient` over the USB console (`s <timbre> <ord> <step>`, `dump`, `E` events). |
 | `registerSerialSynthClient.ts` | Registers it at bootstrap. |
 | `Preenfm3Serial.ts` | Low-level connection, command queue, screenshot/meters/presets, log. |
+| `blockRead.ts` | Download mode choice and `rblock` header parsing. Chrome on macOS loses serial data, so files and firmware are read in small checked blocks there (see [`block_read_protocol.md`](block_read_protocol.md)). |
 | `WebSerialTransport.ts` | Reference WebSerial transport (stub). |
 | `SerialCodec.ts` | Line-delimited JSON reference codec (stub). |
 | `preenfm3Parse.ts` | Parsers for console output (KV, presets, events, tables, meters). |

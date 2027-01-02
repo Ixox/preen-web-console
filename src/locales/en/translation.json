@@ -298,7 +298,7 @@
     "newFirmwareHint": "Version {{version}} is available",
     "requiresV2": "This app requires V2. On V1, use “Upgrade V1 to V2” in the menu.",
     "firmware": "Firmware",
-    "usbAudio": "USB audio",
+    "engines": "Engines",
     "log": "Console",
     "command": "Console command",
     "clear": "Clear",
@@ -728,5 +728,9 @@
     "deleteFailed": "Could not delete {{path}}: {{msg}}",
     "deleted": "{{path}} deleted.",
     "progress": "{{pct}} % - {{loaded}} / {{total}} MB"
+  },
+  "downloadNotice": {
+    "blocks": "Chrome loses data on macOS, so this download uses a slower workaround. Firefox does not need it.",
+    "unsafe": "Chrome loses data on macOS, so this download may fail. Update the preenfm3 firmware, or use Firefox."
   }
 }

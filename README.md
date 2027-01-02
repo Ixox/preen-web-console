@@ -77,10 +77,19 @@ Samples are for the new **PreenSamp** engine.
 ## Requirements
 
 ### Browser
-Use a **desktop Chromium browser**: Chrome, Chromium or Edge. Web Serial and
-WebUSB (needed for console communication and DFU) are only reliably available
-there. Other browsers, including Firefox and Safari, are not supported, and
-mobile browsers will not work.
+Use a **desktop** browser that supports Web Serial:
+
+| Browser | Console | DFU flashing (WebUSB) |
+|---|---|---|
+| Chrome, Chromium, Edge | Yes | Yes |
+| Firefox 151 or later | Yes | No |
+| Safari | No | No |
+
+Mobile browsers will not work.
+
+**On macOS**, Chrome and Edge lose data on large downloads from the synth. The
+console works around it with slower transfers, which need a firmware with console
+version 13 or later. Firefox is not affected.
 
 The page must be served from a **secure context**: `https://` or
 `http://localhost`.

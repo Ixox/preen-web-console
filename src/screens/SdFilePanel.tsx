@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { useTranslation } from 'react-i18next';
+import { DownloadNotice } from '../components/DownloadNotice';
 import { getPreenfm3Serial } from '../serial/Preenfm3Serial';
 import { useSerialConnection } from '../serial/useSerialConnection';
 import type { DirEntry } from '../serial/preenfm3Parse';
@@ -711,6 +712,7 @@ export function SdFilePanel({ kind, onChanged, path, onNavigate }: SdFilePanelPr
             <ProgressTrack>
               <ProgressFill $pct={popupPct} />
             </ProgressTrack>
+            <DownloadNotice />
           </>
         )}
 

@@ -6,7 +6,7 @@ export interface FirmwareFlashClient {
     bytes: Uint8Array,
     onProgress?: (loaded: number, total: number) => void,
   ): Promise<void>;
-  runTextCommand(cmd: string, quiet?: boolean): Promise<unknown>;
+  flashFirmware(): Promise<void>;
 }
 
 export type FlashStep = 'crc' | 'bin' | 'crcFile' | 'flash';
@@ -42,19 +42,13 @@ export async function uploadFirmware(
 }
 
 /**
- * Send `firmware flash`. The device replies `OK flashing` and resets into the
- * bootloader; a disconnect right after that is expected and swallowed so the
- * caller only sees genuine failures.
+ * Send `firmware flash`. The client treats the reset into the bootloader as a
+ * success, so a rejection is a genuine failure (refused or no answer).
  */
 export async function startFirmwareFlash(
   client: FirmwareFlashClient,
   onStep?: (step: FlashStep) => void,
 ): Promise<void> {
   onStep?.('flash');
-  try {
-    await client.runTextCommand('firmware flash', true);
-  } catch {
-    // The device resets into the bootloader right after `OK flashing`; losing
-    // the connection here is the success path, not an error.
-  }
+  await client.flashFirmware();
 }

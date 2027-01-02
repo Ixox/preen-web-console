@@ -11,7 +11,7 @@ import { crc32Hex } from '../../utils/crc32';
 function fakeClient(overrides: Partial<FirmwareFlashClient> = {}) {
   return {
     pushFile: vi.fn(async () => undefined),
-    runTextCommand: vi.fn(async () => undefined),
+    flashFirmware: vi.fn(async () => undefined),
     ...overrides,
   } satisfies FirmwareFlashClient;
 }
@@ -30,7 +30,7 @@ describe('uploadFirmware', () => {
     const crcBytes = (client.pushFile as ReturnType<typeof vi.fn>).mock.calls[1][1] as Uint8Array;
     expect((client.pushFile as ReturnType<typeof vi.fn>).mock.calls[1][0]).toBe(FIRMWARE_CRC_PATH);
     expect(new TextDecoder().decode(crcBytes)).toBe(crc32Hex(bin));
-    expect(client.runTextCommand).not.toHaveBeenCalled();
+    expect(client.flashFirmware).not.toHaveBeenCalled();
     expect(steps).toEqual(['crc', 'bin', 'crcFile']);
   });
 
@@ -56,16 +56,16 @@ describe('startFirmwareFlash', () => {
     const client = fakeClient();
     const steps: string[] = [];
     await startFirmwareFlash(client, (s) => steps.push(s));
-    expect(client.runTextCommand).toHaveBeenCalledWith('firmware flash', true);
+    expect(client.flashFirmware).toHaveBeenCalledOnce();
     expect(steps).toEqual(['flash']);
   });
 
-  it('swallows the post-flash disconnect', async () => {
+  it('propagates a refused flash', async () => {
     const client = fakeClient({
-      runTextCommand: vi.fn(async () => {
-        throw new Error('not connected');
+      flashFirmware: vi.fn(async () => {
+        throw new Error('ERR bad crc');
       }),
     });
-    await expect(startFirmwareFlash(client)).resolves.toBeUndefined();
+    await expect(startFirmwareFlash(client)).rejects.toThrow('ERR bad crc');
   });
 });

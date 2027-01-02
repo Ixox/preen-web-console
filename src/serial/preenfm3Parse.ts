@@ -35,6 +35,15 @@ export function readConsoleVersion(lines: KV[]): number | null {
 }
 
 /**
+ * Engines built into the firmware, from the `engines PFM3 SAMP` line of a
+ * `status` reply. Empty when the firmware is too old to report them.
+ */
+export function readEngines(lines: KV[]): string[] {
+  const value = lines.find(([key]) => key === 'engines')?.[1] ?? '';
+  return value.split(/\s+/).filter(Boolean);
+}
+
+/**
  * Parse preset lines of the form `T <n> <field> <name>`.
  * Example: `T 1 PFM3 Lead Unison` → { num: '1', field: 'PFM3', name: 'Lead Unison' }.
  */

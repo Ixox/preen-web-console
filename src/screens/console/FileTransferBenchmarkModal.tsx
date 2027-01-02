@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import styled from 'styled-components';
 import { Trans, useTranslation } from 'react-i18next';
+import { DownloadNotice } from '../../components/DownloadNotice';
 import { getPreenfm3Serial, TransferCancelledError } from '../../serial/Preenfm3Serial';
 import { crc32Hex } from '../../utils/crc32';
 
@@ -355,6 +356,8 @@ export function FileTransferBenchmarkModal({ onClose }: { onClose: () => void })
                       total: (progress.total / (1024 * 1024)).toFixed(1),
                     })}
               </Percent>
+
+              <DownloadNotice sticky />
 
               {phase === 'done' && result ? (
                 <ResultBox>

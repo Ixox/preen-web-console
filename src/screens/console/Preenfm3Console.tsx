@@ -3,7 +3,7 @@ import styled from 'styled-components';
 import { useTranslation } from 'react-i18next';
 import { usePreenfm3Serial } from '../../serial/usePreenfm3Serial';
 import type { LogEntry } from '../../serial/Preenfm3Serial';
-import type { KV } from '../../serial/preenfm3Parse';
+import { readEngines, type KV } from '../../serial/preenfm3Parse';
 import { useSynthStore } from '../../stores/synthStore';
 import { useUIStore } from '../../stores/uiStore';
 import { engineLogo } from '../../navigation/engineLogos';
@@ -519,15 +519,20 @@ export function Preenfm3Console() {
   }, [connected]);
 
   const firmware = valueOf(status, 'firmware');
+  const engines = readEngines(status);
   const newFirmware =
     connected &&
     latestFirmware &&
-    shouldOfferFirmware(latestFirmware, firmware ?? '', presets.map((preset) => preset.field))
+    shouldOfferFirmware(
+      latestFirmware,
+      firmware ?? '',
+      engines.length > 0 ? engines : presets.map((preset) => preset.field),
+    )
       ? latestFirmware
       : null;
   const deviceStats: [string, string | undefined][] = [
     [t('console.firmware'), firmware],
-    [t('console.usbAudio'), valueOf(status, 'usb_audio')],
+    [t('console.engines'), engines.join(', ')],
   ];
 
   // Poll `dump 13` every 250 ms while enabled, mounted and connected.

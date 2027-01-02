@@ -298,7 +298,7 @@
     "newFirmwareHint": "La version {{version}} est disponible",
     "requiresV2": "Cette application nécessite la V2. En V1, utilisez la mise à jour de V1 vers V2 dans le menu.",
     "firmware": "Firmware",
-    "usbAudio": "Audio USB",
+    "engines": "Moteurs",
     "log": "Console",
     "command": "Commande console",
     "clear": "Effacer",
@@ -728,5 +728,9 @@
     "deleteFailed": "Impossible de supprimer {{path}} : {{msg}}",
     "deleted": "{{path}} supprimé.",
     "progress": "{{pct}} % - {{loaded}} / {{total}} Mo"
+  },
+  "downloadNotice": {
+    "blocks": "Chrome perd des données sous macOS : ce téléchargement utilise une méthode de contournement plus lente. Firefox n'en a pas besoin.",
+    "unsafe": "Chrome perd des données sous macOS : ce téléchargement peut échouer. Mettez à jour le firmware du preenfm3 ou utilisez Firefox."
   }
 }
