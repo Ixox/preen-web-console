@@ -38,7 +38,7 @@ const PREFILTER = [{ usbVendorId: 0x0483, usbProductId: 0x5723 }];
 
 const encoder = new TextEncoder();
 
-export type LogLevel = '' | 'ok' | 'warn' | 'err' | 'debug' | 'title' | 'date';
+export type LogLevel = '' | 'ok' | 'warn' | 'err' | 'debug';
 export type ConnLevel = 'muted' | 'ok' | 'err';
 
 export interface LogEntry {
@@ -314,11 +314,6 @@ export class Preenfm3Serial {
   /** Clear the persisted console log. */
   clearLog(): void {
     this.logEntries = [];
-  }
-
-  /** Append a line that does not come from the device (e.g. the what's new). */
-  logLocal(text: string, level: LogLevel = ''): void {
-    this.log(text, level);
   }
 
   private log(text: string, level: LogLevel = ''): void {

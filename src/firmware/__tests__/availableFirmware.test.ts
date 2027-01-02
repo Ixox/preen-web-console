@@ -3,6 +3,9 @@ import {
   formatFirmwareDate,
   formatFirmwareLabel,
   formatFirmwareVersion,
+  isMinimalFirmware,
+  isNewerVersion,
+  parseFirmwareVersion,
   parseFirmwareEntries,
   parseBootloaderFile,
   parseFirmwareFile,
@@ -10,6 +13,7 @@ import {
   pickLatestBootloader,
   pickLatestFirmware,
   pickLatestSmallFirmware,
+  shouldOfferFirmware,
 } from '../availableFirmware';
 
 describe('parseFirmwareFile', () => {
@@ -199,5 +203,62 @@ describe('formatFirmwareLabel', () => {
 
   it('falls back to the bare version without a date', () => {
     expect(formatFirmwareLabel({ file: 'p3_1_99.bin', major: 1, minor: 99, revision: '' }, 'fr')).toBe('1.99');
+  });
+});
+
+describe('parseFirmwareVersion', () => {
+  it('reads what the device reports', () => {
+    expect(parseFirmwareVersion('v1.99g')).toEqual({ major: 1, minor: 99, revision: 'g' });
+    expect(parseFirmwareVersion('2.10')).toEqual({ major: 2, minor: 10, revision: '' });
+    expect(parseFirmwareVersion('v1.99G small')).toEqual({ major: 1, minor: 99, revision: 'g' });
+  });
+
+  it('returns null for anything else', () => {
+    expect(parseFirmwareVersion('')).toBeNull();
+    expect(parseFirmwareVersion('unknown')).toBeNull();
+    expect(parseFirmwareVersion('v1.99beta')).toBeNull();
+  });
+});
+
+describe('isNewerVersion', () => {
+  const v = (text: string) => parseFirmwareVersion(text)!;
+
+  it('compares major, minor, then revision', () => {
+    expect(isNewerVersion(v('2.0'), v('1.99g'))).toBe(true);
+    expect(isNewerVersion(v('1.100'), v('1.99g'))).toBe(true);
+    expect(isNewerVersion(v('1.99g'), v('1.99f'))).toBe(true);
+    expect(isNewerVersion(v('1.99a'), v('1.99'))).toBe(true);
+  });
+
+  it('is false for the same or an older version', () => {
+    expect(isNewerVersion(v('1.99g'), v('1.99g'))).toBe(false);
+    expect(isNewerVersion(v('1.99f'), v('1.99g'))).toBe(false);
+  });
+});
+
+describe('isMinimalFirmware', () => {
+  it('is true when BYOS is the only engine in use', () => {
+    expect(isMinimalFirmware(Array(6).fill('BYOS'))).toBe(true);
+  });
+
+  it('is false with any other engine, or before the presets are known', () => {
+    expect(isMinimalFirmware(['BYOS', 'PFM3', 'BYOS'])).toBe(false);
+    expect(isMinimalFirmware([])).toBe(false);
+  });
+});
+
+describe('shouldOfferFirmware', () => {
+  const latest = { major: 1, minor: 99, revision: 'g' };
+  const full = Array(6).fill('PFM3');
+  const minimal = Array(6).fill('BYOS');
+
+  it('offers a later version only', () => {
+    expect(shouldOfferFirmware(latest, 'v1.99f', full)).toBe(true);
+    expect(shouldOfferFirmware(latest, 'v1.99g', full)).toBe(false);
+    expect(shouldOfferFirmware(latest, 'unknown', full)).toBe(false);
+  });
+
+  it('offers the full firmware to a minimal one of the same version', () => {
+    expect(shouldOfferFirmware(latest, 'v1.99g', minimal)).toBe(true);
   });
 });

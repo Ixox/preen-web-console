@@ -1,5 +1,5 @@
 /**
- * Release announcements shown in the console. Files live in `news/` at the
+ * Release announcements shown in the news popup. Files live in `news/` at the
  * root of the site, named `announce_DD_MM_YYYY.md` (plus
  * `_2`, `_3`… for more on the same day), and are bind-mounted on the server
  * (like `bin/`), so a new note does not need a rebuild.
@@ -10,12 +10,9 @@ export interface NewsEntry {
   file: string;
   /** Publication date, epoch milliseconds (UTC midnight). */
   date: number;
-  /** Markdown body, empty until fetched. */
-  markdown: string;
 }
 
-/** How many announcements the console prints on load. */
-export const NEWS_ON_STARTUP = 3;
+const SEEN_LS_KEY = 'preenFM3_last_news_seen';
 
 const NEWS_FILE_RE = /^announce_(\d{2})_(\d{2})_(\d{4})(?:_(\d+))?\.md$/i;
 
@@ -37,56 +34,90 @@ function newsNumber(fileName: string): number {
 }
 
 /** Newest first; files that do not match the naming scheme are ignored. */
-export function sortNews(files: readonly string[]): { file: string; date: number }[] {
+export function sortNews(files: readonly string[]): NewsEntry[] {
   return files
     .map((file) => ({ file, date: parseNewsDate(file) }))
-    .filter((entry): entry is { file: string; date: number } => entry.date !== null)
+    .filter((entry): entry is NewsEntry => entry.date !== null)
     .sort((a, b) => b.date - a.date || newsNumber(b.file) - newsNumber(a.file));
 }
 
-export interface NewsLine {
+/** True when the newest announcement came out after the last one closed. */
+export function hasUnseenNews(entries: readonly NewsEntry[], seen: string | null): boolean {
+  if (entries.length === 0) return false;
+  const newest = entries[0].file;
+  if (seen === null || parseNewsDate(seen) === null) return true;
+  return newest !== seen && sortNews([newest, seen])[0].file === newest;
+}
+
+export function loadSeenNews(): string | null {
+  try {
+    return localStorage.getItem(SEEN_LS_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function saveSeenNews(file: string): void {
+  try {
+    localStorage.setItem(SEEN_LS_KEY, file);
+  } catch {
+    /* ignore */
+  }
+}
+
+export interface NewsBlock {
+  type: 'heading' | 'bullet' | 'text';
   text: string;
-  /** `title` lines are headings, rendered in blue. */
-  level: 'title' | '';
+}
+
+export interface NewsContent {
+  /** First heading of the note, empty when it does not start with one. */
+  title: string;
+  blocks: NewsBlock[];
 }
 
 /**
- * Minimal Markdown → console lines: headings, bullets, inline emphasis.
- * Blank lines become empty entries so paragraphs breathe; runs of blanks and
- * leading/trailing ones are collapsed to a single separator.
+ * Minimal Markdown: headings, bullets, paragraphs and inline emphasis. Lines
+ * wrapped in the source are joined back into one block.
  */
-export function markdownToLogLines(markdown: string): NewsLine[] {
-  const lines: NewsLine[] = [];
-  const blank = () => {
-    if (lines.length > 0 && lines[lines.length - 1].text !== '') {
-      lines.push({ text: '', level: '' });
-    }
-  };
+export function parseNews(markdown: string): NewsContent {
+  let title = '';
+  const blocks: NewsBlock[] = [];
+  /** Block that the next plain line continues, if any. */
+  let open: NewsBlock | null = null;
 
   for (const raw of markdown.split(/\r?\n/)) {
     const line = raw.trim();
-    if (!line) {
-      blank();
+    // Horizontal rules and code fences carry no meaning here.
+    if (!line || /^([-*_])\1{2,}$/.test(line) || line.startsWith('```')) {
+      open = null;
       continue;
     }
-    // Horizontal rules and code fences carry no meaning in a log line.
-    if (/^([-*_])\1{2,}$/.test(line) || line.startsWith('```')) continue;
 
-    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+    const heading = /^#{1,6}\s+(.*)$/.exec(line);
     if (heading) {
-      blank();
-      lines.push({ text: heading[2].trim(), level: 'title' });
-      blank();
+      if (!title && blocks.length === 0) title = inline(heading[1].trim());
+      else blocks.push({ type: 'heading', text: heading[1].trim() });
+      open = null;
       continue;
     }
 
     const bullet = /^[-*+]\s+(.*)$/.exec(line);
-    const text = bullet ? `• ${bullet[1]}` : line;
-    lines.push({ text: inline(text), level: '' });
+    if (!bullet && open) {
+      open.text += ` ${line}`;
+      continue;
+    }
+    open = bullet ? { type: 'bullet', text: bullet[1] } : { type: 'text', text: line };
+    blocks.push(open);
   }
 
-  while (lines.length > 0 && lines[lines.length - 1].text === '') lines.pop();
-  return lines;
+  return { title, blocks: blocks.map((block) => ({ ...block, text: inline(block.text) })) };
+}
+
+/** Firmware version named in a title ("v1.99g"), or null. */
+export function newsVersion(title: string): string | null {
+  const match = /\bv?(\d+\.\d+[a-z]?)\b/i.exec(title);
+  return match ? `v${match[1]}` : null;
 }
 
 function inline(text: string): string {
@@ -109,7 +140,7 @@ function newsDirUrl(): string {
 }
 
 /** File names listed by the server (nginx autoindex JSON), newest first. */
-export async function listNews(): Promise<{ file: string; date: number }[]> {
+export async function listNews(): Promise<NewsEntry[]> {
   try {
     const res = await fetch(newsDirUrl(), { cache: 'no-cache' });
     if (!res.ok) return [];
@@ -146,18 +177,4 @@ export async function fetchNews(file: string): Promise<string> {
   const res = await fetch(`${newsDirUrl()}${file}`, { cache: 'no-cache' });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.text();
-}
-
-/** The newest announcements, with their Markdown loaded. */
-export async function loadLatestNews(count = NEWS_ON_STARTUP): Promise<NewsEntry[]> {
-  const files = (await listNews()).slice(0, count);
-  const loaded: NewsEntry[] = [];
-  for (const { file, date } of files) {
-    try {
-      loaded.push({ file, date, markdown: await fetchNews(file) });
-    } catch {
-      /* skip an unreadable announcement */
-    }
-  }
-  return loaded;
 }

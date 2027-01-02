@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { formatNewsDate, markdownToLogLines, parseNewsDate, sortNews } from '../news';
+import {
+  formatNewsDate,
+  hasUnseenNews,
+  newsVersion,
+  parseNews,
+  parseNewsDate,
+  sortNews,
+} from '../news';
 
 describe('parseNewsDate', () => {
   it('parses announce_DD_MM_YYYY.md', () => {
@@ -61,61 +68,69 @@ describe('formatNewsDate', () => {
   });
 });
 
-describe('markdownToLogLines', () => {
-  it('turns headings into title lines', () => {
-    expect(markdownToLogLines('# News')).toEqual([{ text: 'News', level: 'title' }]);
+describe('hasUnseenNews', () => {
+  const entries = sortNews(['announce_11_12_2026.md', 'announce_01_01_2027.md']);
+
+  it('is true on a first visit', () => {
+    expect(hasUnseenNews(entries, null)).toBe(true);
+    expect(hasUnseenNews(entries, 'garbage')).toBe(true);
   });
 
-  it('keeps bullets as bulleted lines', () => {
-    expect(markdownToLogLines('- one\n* two')).toEqual([
-      { text: '• one', level: '' },
-      { text: '• two', level: '' },
+  it('is true when a newer note was added', () => {
+    expect(hasUnseenNews(entries, 'announce_11_12_2026.md')).toBe(true);
+    expect(
+      hasUnseenNews(sortNews(['announce_01_01_2027.md', 'announce_01_01_2027_2.md']), 'announce_01_01_2027.md'),
+    ).toBe(true);
+  });
+
+  it('is false once the newest was seen, even if it is removed later', () => {
+    expect(hasUnseenNews(entries, 'announce_01_01_2027.md')).toBe(false);
+    expect(hasUnseenNews(entries, 'announce_02_01_2027.md')).toBe(false);
+  });
+
+  it('is false without any news', () => {
+    expect(hasUnseenNews([], null)).toBe(false);
+  });
+});
+
+describe('parseNews', () => {
+  it('takes the first heading as title and keeps the others', () => {
+    expect(parseNews('# News\n\nIntro\n\n### Section\n- item')).toEqual({
+      title: 'News',
+      blocks: [
+        { type: 'text', text: 'Intro' },
+        { type: 'heading', text: 'Section' },
+        { type: 'bullet', text: 'item' },
+      ],
+    });
+  });
+
+  it('joins wrapped lines, and splits on blank lines and bullets', () => {
+    expect(parseNews('- one\n  more\n- two\n\nlast\nline').blocks).toEqual([
+      { type: 'bullet', text: 'one more' },
+      { type: 'bullet', text: 'two' },
+      { type: 'text', text: 'last line' },
     ]);
   });
 
-  it('keeps one blank line between blocks, drops rules and fences', () => {
-    expect(markdownToLogLines('a\n\n\n---\n```\nb\n```')).toEqual([
-      { text: 'a', level: '' },
-      { text: '', level: '' },
-      { text: 'b', level: '' },
+  it('strips inline markup, across wrapped lines too', () => {
+    expect(parseNews('**bold\nword** `code` [site](https://x.org)').blocks).toEqual([
+      { type: 'text', text: 'bold word code site (https://x.org)' },
     ]);
   });
 
-  it('surrounds headings with a single blank line', () => {
-    expect(markdownToLogLines('intro\n\n## Section\n\n- one')).toEqual([
-      { text: 'intro', level: '' },
-      { text: '', level: '' },
-      { text: 'Section', level: 'title' },
-      { text: '', level: '' },
-      { text: '• one', level: '' },
+  it('drops rules and code fences, and accepts CRLF', () => {
+    expect(parseNews('a\r\n---\r\n```\r\nb').blocks).toEqual([
+      { type: 'text', text: 'a' },
+      { type: 'text', text: 'b' },
     ]);
   });
+});
 
-  it('adds the blank lines even when the file has none around a heading', () => {
-    expect(markdownToLogLines('intro\n## Section\nbody')).toEqual([
-      { text: 'intro', level: '' },
-      { text: '', level: '' },
-      { text: 'Section', level: 'title' },
-      { text: '', level: '' },
-      { text: 'body', level: '' },
-    ]);
-  });
-
-  it('never starts or ends with a blank line', () => {
-    const lines = markdownToLogLines('\n\n# Title\n\nbody\n\n');
-    expect(lines[0].text).toBe('Title');
-    expect(lines[lines.length - 1].text).toBe('body');
-  });
-
-  it('strips inline emphasis and code ticks', () => {
-    expect(markdownToLogLines('**bold** and `code`')).toEqual([
-      { text: 'bold and code', level: '' },
-    ]);
-  });
-
-  it('flattens links to "label (url)"', () => {
-    expect(markdownToLogLines('[docs](https://x.test)')).toEqual([
-      { text: 'docs (https://x.test)', level: '' },
-    ]);
+describe('newsVersion', () => {
+  it('finds the firmware version', () => {
+    expect(newsVersion('preenFM3 firmware v1.99g')).toBe('v1.99g');
+    expect(newsVersion('preenFM3 — version 1.99 (v2.00 Beta)')).toBe('v1.99');
+    expect(newsVersion('Hello')).toBeNull();
   });
 });

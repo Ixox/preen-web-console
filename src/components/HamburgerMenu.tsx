@@ -10,6 +10,10 @@ import { controlButton, CONTROL_HEIGHT, CONTROL_RADIUS } from '../theme/controls
 
 import { FlashBootloaderModal } from './FlashBootloaderModal';
 import { UpgradeV1V2Modal } from './UpgradeV1V2Modal';
+import { FlashFirmwareModal } from '../screens/console/FlashFirmwareModal';
+import { FirmwareDumpModal } from '../screens/console/FirmwareDumpModal';
+import { useSerialConnection } from '../serial/useSerialConnection';
+import { USE_CONSOLE_DEVICE } from '../config';
 
 const MenuContainer = styled.div`
   position: relative;
@@ -80,6 +84,11 @@ const MenuAction = styled.button`
   ${controlButton}
   width: 100%;
   font-weight: 600;
+
+  &:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
 `;
 
 const AboutModal = styled.div<{ $isOpen: boolean }>`
@@ -200,6 +209,9 @@ export const HamburgerMenu: React.FC = () => {
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [isBootloaderOpen, setIsBootloaderOpen] = useState(false);
   const [isUpgradeOpen, setIsUpgradeOpen] = useState(false);
+  const [isFlashOpen, setIsFlashOpen] = useState(false);
+  const [isDumpOpen, setIsDumpOpen] = useState(false);
+  const connected = useSerialConnection();
   const menuRef = useRef<HTMLDivElement>(null);
   const {
     starfieldEnabled, toggleStarfield, knobDragMode, setKnobDragMode,
@@ -234,6 +246,16 @@ export const HamburgerMenu: React.FC = () => {
 
   const handleUpgradeClick = () => {
     setIsUpgradeOpen(true);
+    setIsMenuOpen(false);
+  };
+
+  const handleFlashClick = () => {
+    setIsFlashOpen(true);
+    setIsMenuOpen(false);
+  };
+
+  const handleDumpClick = () => {
+    setIsDumpOpen(true);
     setIsMenuOpen(false);
   };
 
@@ -327,6 +349,17 @@ export const HamburgerMenu: React.FC = () => {
           </MenuItem>
 
           <MenuFooter>
+            <MenuLabel>{t('menu.firmware')}</MenuLabel>
+            {USE_CONSOLE_DEVICE && (
+              <>
+                <MenuAction onClick={handleFlashClick} disabled={!connected}>
+                  {t('menu.flashFirmware')}
+                </MenuAction>
+                <MenuAction onClick={handleDumpClick} disabled={!connected}>
+                  {t('menu.firmwareDump')}
+                </MenuAction>
+              </>
+            )}
             <MenuAction onClick={handleUpgradeClick}>
               {t('menu.upgradeV1V2', 'Upgrade V1 to V2')}
             </MenuAction>
@@ -336,6 +369,9 @@ export const HamburgerMenu: React.FC = () => {
           </MenuFooter>
         </DropdownMenu>
       </MenuContainer>
+
+      {isFlashOpen && <FlashFirmwareModal onClose={() => setIsFlashOpen(false)} />}
+      {isDumpOpen && <FirmwareDumpModal onClose={() => setIsDumpOpen(false)} />}
 
       {isUpgradeOpen && (
         <UpgradeV1V2Modal onClose={() => setIsUpgradeOpen(false)} />

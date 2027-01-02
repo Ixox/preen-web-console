@@ -44,6 +44,41 @@ export function parseBootloaderFile(name: string): AvailableFirmware | null {
   return parseVersionedFile(BOOTLOADER_FILE_RE, name);
 }
 
+export type FirmwareVersion = Pick<AvailableFirmware, 'major' | 'minor' | 'revision'>;
+
+/** Version reported by the device (`v1.99g`), or null when it is not readable. */
+export function parseFirmwareVersion(text: string): FirmwareVersion | null {
+  const match = /^\s*v?(\d+)\.(\d+)([a-z]?)(?![a-z0-9])/i.exec(text);
+  if (!match) return null;
+  return { major: Number(match[1]), minor: Number(match[2]), revision: match[3].toLowerCase() };
+}
+
+/** True when `a` is a later version than `b`. */
+export function isNewerVersion(a: FirmwareVersion, b: FirmwareVersion): boolean {
+  if (a.major !== b.major) return a.major > b.major;
+  if (a.minor !== b.minor) return a.minor > b.minor;
+  return a.revision > b.revision;
+}
+
+/**
+ * True on the `_small` build, which reports the same version as the full one.
+ * BYOS is its only engine, so all the instruments use it.
+ */
+export function isMinimalFirmware(engines: readonly string[]): boolean {
+  return engines.length > 0 && engines.every((engine) => engine.trim().toUpperCase() === 'BYOS');
+}
+
+/** True when `latest` should be offered to a device reporting `version` and `engines`. */
+export function shouldOfferFirmware(
+  latest: FirmwareVersion,
+  version: string,
+  engines: readonly string[],
+): boolean {
+  if (isMinimalFirmware(engines)) return true;
+  const current = parseFirmwareVersion(version);
+  return current !== null && isNewerVersion(latest, current);
+}
+
 /**
  * Highest `major`, then highest `minor` (both compared numerically, not as
  * text), then highest revision letter.
@@ -56,14 +91,7 @@ function pickLatest(
   for (const name of names) {
     const fw = parse(name);
     if (!fw) continue;
-    if (
-      !latest ||
-      fw.major > latest.major ||
-      (fw.major === latest.major && fw.minor > latest.minor) ||
-      (fw.major === latest.major && fw.minor === latest.minor && fw.revision > latest.revision)
-    ) {
-      latest = fw;
-    }
+    if (!latest || isNewerVersion(fw, latest)) latest = fw;
   }
   return latest;
 }

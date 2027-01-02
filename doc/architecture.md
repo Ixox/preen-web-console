@@ -89,7 +89,7 @@ editor is a view over the current patch.
 | `src/types/` | Domain TypeScript types (`patch`, `adsr`, `lfo`, `modulation`, `waveform`, …). |
 | `src/theme/` | Dark/light themes, global styles, fonts, layout widths, theme store/toggle. |
 | `src/utils/` | Pure helpers: genetic algorithm, envelope curves, waveform sampling, patch names, file manager, debug. |
-| `src/news/` | `news.ts`: parses `announce_DD_MM_YYYY[_n].md` names, sorts them newest first, converts Markdown to console lines, and lists/fetches `news/` at runtime. The console prints the three newest on load (most recent last) and lists the older ones under the log; clicking one opens it in `NewsModal`. |
+| `src/news/` | `news.ts`: parses `announce_DD_MM_YYYY[_n].md` names, sorts them newest first, lists/fetches `news/` at runtime, splits the Markdown into blocks, and remembers (localStorage) the last announcement closed. `NewsModal` opens by itself on the console page when a newer one exists. |
 | `src/library/` | `serverLibrary.ts`: lists and downloads the files the server offers to copy to the SD card (`banks/`, `firmware/`, `dx7/`, `scala/`, bind-mounted like `bin/`), with the `.txt` note of each one, if any. |
 | `src/locales/` | `en/` and `fr/` translation JSON. |
 | `src/assets/` | Static CSS and images. |
@@ -113,7 +113,7 @@ preserve state.
 
 | Tab | File | Contents |
 |---|---|---|
-| **Preenfm3** (console) | `screens/console/Preenfm3Console.tsx` | USB-console view: preset cards (timbre selection), status/stats, meters, log, screenshot. Shown when console mode is active. |
+| **Preenfm3** (console) | `screens/console/Preenfm3Console.tsx` | USB-console view: device bar (connection, firmware version, USB audio, and a “New firmware” button when `bin/` holds a newer version than the device, or when the device runs the minimal `_small` firmware), preset cards (timbre selection, meters), log, screenshot, link to the news. Shown when console mode is active. |
 | **SD card** | `screens/SdCardScreen.tsx` | Full-width page that fits the window height (the file list scrolls inside, in as many columns as fit, filled top to bottom), with a top row for the sub-menus, the card usage and the benchmark menu (`SdBenchmarkMenu.tsx`). Five sub-menus over the device SD card, **All** first (whole-card browser with a clickable breadcrumb, a `..` parent row and the same Push/Pull/Rename/Delete actions, no extension filter), then four file sections, each with Push (one or more local files), Pull (download the selected files), Rename (single file, base name only — the tab's extension is kept) and Delete (confirmation, local backup pulled first). **Banks** lists `.BNK` in `0:/pfm3`, **Firmware** lists `.bin` in `0:/` (the card root, where the bootloader looks), **DX7 Sysex** lists `.syx` in `0:/pfm3/DX7`, **Scala** lists `.scl` in `0:/pfm3/scala`. Every section but All has a *Library* pane beside the list (`SdLibraryPanel.tsx`) to copy the files of the matching server folder (`SdFileKind.library`) to the card. Multi-select is supported for Pull and Delete; Rename needs exactly one file. Console-only. |
 | **User** | `screens/UserCurves.tsx` | Editor for user oscillator tables and envelope curves, plus built-in waveforms. Uses the serial backend to dump/push tables. |
 | **Patch** | `screens/PatchEditor.tsx` | FM engine: algorithm selector, algorithm graph, carrier controls, modulation indexes, operator tabs/panels, filter. |
@@ -166,7 +166,7 @@ the relevant `ENGINE_TABS` arrays, then render it in `App.tsx`.
 | Component | File | Purpose |
 |---|---|---|
 | `App` | `App.tsx` | Layout, nav tabs, top bar (MIDI menu, push/pull buttons, audio toggle), screen routing. |
-| `HamburgerMenu` | `components/HamburgerMenu.tsx` | Settings menu: theme, language, content width, fonts, starfield. |
+| `HamburgerMenu` | `components/HamburgerMenu.tsx` | Settings menu: theme, language, content width, fonts, starfield, and the firmware tools (flash, dump, V1→V2 upgrade, bootloader). |
 | `ThemeToggle` | `theme/ThemeToggle.tsx` | Dark/light switch. |
 | `LanguageToggle` | `components/LanguageToggle.tsx` | EN/FR switch. |
 | `StyledSelect` | `components/StyledSelect.tsx` | Themed `<select>` used across editors. |
@@ -223,7 +223,7 @@ the relevant `ENGINE_TABS` arrays, then render it in `App.tsx`.
 | `mutation/PatchSlot` | `mutation/PatchSlot.tsx` | A parent slot: load `.patch`, pull from hardware, clear. |
 | `PreenSpectrogram` | `PreenSpectrogram.tsx` | Microphone spectrogram (FFT + Magma colormap) and audio band feed. |
 | `FlashFirmwareModal` | `screens/console/FlashFirmwareModal.tsx` | Firmware update over the console: image from disk or the newest `bin/` image, uploaded to the SD card, then `firmware flash`. |
-| `NewsModal` | `screens/console/NewsModal.tsx` | Older announcement shown in a popup with its own console-style view; nothing is written to the main console log. |
+| `NewsModal` | `screens/console/NewsModal.tsx` | News popup: list of all the announcements beside the selected one. Opens once per new announcement, and from the link at the bottom of the console page. |
 | `SDBenchmarkModal` | `screens/console/SDBenchmarkModal.tsx` | SD benchmark driven by the firmware `sdbench` command: the popup streams the console lines (write/read passes, per-chunk rates) and shows the summary; the I/O happens on the card, not over USB. `screens/console/sdBench.ts` parses those lines. |
 | `UpgradeV1V2Modal` | `UpgradeV1V2Modal.tsx` | V1→V2 upgrade: over DFU, writes the newest bootloader (`0x08000000`) then the minimal firmware (`0x08020000`) in one session, both inside flash bank 1. The real firmware is then flashed from the console, because some H743 ROM bootloaders cannot write bank 2 (`0x08100000`) and the 1.2 MB image crosses it. |
 | `FlashBootloaderModal` | `FlashBootloaderModal.tsx` | Bootloader replacement over DFU at `0x08000000`. |
@@ -241,7 +241,7 @@ the relevant `ENGINE_TABS` arrays, then render it in `App.tsx`.
 
 | Component | File | Purpose |
 |---|---|---|
-| `Preenfm3Console` | `Preenfm3Console.tsx` | USB-console dashboard: presets/timbres, status, meters, log, screenshot. |
+| `Preenfm3Console` | `Preenfm3Console.tsx` | USB-console dashboard: device bar, presets/timbres, meters, log, screenshot, news. |
 | barrel | `index.ts` | Re-exports it. |
 
 ---

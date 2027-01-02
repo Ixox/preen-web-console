@@ -252,6 +252,9 @@
     "digitFont": "Police des chiffres",
     "about": "À propos",
     "info": "Infos",
+    "firmware": "Firmware",
+    "flashFirmware": "Flasher le firmware",
+    "firmwareDump": "Télécharger le firmware",
     "flashBootloader": "Flash bootloader (DFU)",
     "flashBootloaderOpen": "Flasher",
     "open": "Ouvrir",
@@ -283,8 +286,28 @@
     "version": "Version: {{version}}",
     "close": "Fermer"
   },
+  "console": {
+    "device": "Appareil",
+    "instruments": "Instruments",
+    "connected": "Connecté",
+    "connect": "Connecter",
+    "showAllPorts": "Afficher tous les ports",
+    "disconnect": "Déconnecter",
+    "liveMeters": "Vumètres en direct",
+    "newFirmware": "Nouveau firmware",
+    "newFirmwareHint": "La version {{version}} est disponible",
+    "requiresV2": "Cette application nécessite la V2. En V1, utilisez la mise à jour de V1 vers V2 dans le menu.",
+    "firmware": "Firmware",
+    "usbAudio": "Audio USB",
+    "log": "Console",
+    "command": "Commande console",
+    "clear": "Effacer",
+    "screen": "Écran",
+    "refresh": "Actualiser",
+    "savePng": "Enregistrer"
+  },
   "news": {
-    "title": "Nouvelles du {{date}}",
+    "heading": "Nouvelles",
     "loading": "Chargement…",
     "loadError": "Impossible de charger les nouvelles : {{error}}",
     "close": "Fermer"
@@ -681,7 +704,7 @@
     "progress": "{{pct}} % - {{loaded}} / {{total}} Ko",
     "noWebUsb": "WebUSB n'est pas disponible dans ce navigateur. Utilisez Chrome ou Edge en https ou sur localhost.",
     "missingImages": "Absent de bin/ : {{names}}. La mise à jour a besoin du dernier p3_boot_*.bin et du dernier p3_*_small.bin.",
-    "done": "Le firmware minimal est flashé : la console peut maintenant communiquer avec le PreenFM3. Revenez à la page principale, connectez-vous, puis utilisez « Flash firmware » pour installer le vrai firmware."
+    "done": "Le firmware minimal est flashé : la console peut maintenant communiquer avec le PreenFM3. Revenez à la page principale, connectez-vous, puis utilisez « Flasher le firmware » dans le menu ☰ pour installer le vrai firmware."
   },
   "transferBenchmark": {
     "title": "Benchmark de transfert",

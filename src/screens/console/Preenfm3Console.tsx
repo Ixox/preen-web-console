@@ -1,42 +1,36 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { useTranslation } from 'react-i18next';
 import { usePreenfm3Serial } from '../../serial/usePreenfm3Serial';
-import { getPreenfm3Serial, type LogEntry } from '../../serial/Preenfm3Serial';
+import type { LogEntry } from '../../serial/Preenfm3Serial';
 import type { KV } from '../../serial/preenfm3Parse';
 import { useSynthStore } from '../../stores/synthStore';
 import { useUIStore } from '../../stores/uiStore';
 import { engineLogo } from '../../navigation/engineLogos';
+import {
+  formatFirmwareVersion,
+  shouldOfferFirmware,
+  type AvailableFirmware,
+} from '../../firmware/availableFirmware';
+import { loadLatestFirmware } from '../../firmware/firmwareFiles';
+import { instrumentColor } from '../../theme/instrumentColors';
 import { FlashFirmwareModal } from './FlashFirmwareModal';
-import { FirmwareDumpModal } from './FirmwareDumpModal';
 import { NewsModal } from './NewsModal';
 import {
-  NEWS_ON_STARTUP,
-  formatNewsDate,
+  hasUnseenNews,
   listNews,
-  loadLatestNews,
-  markdownToLogLines,
+  loadSeenNews,
+  saveSeenNews,
+  type NewsEntry,
 } from '../../news/news';
 
 const SHOT_W = 240;
 const SHOT_H = 320;
+/** Backing scale of the on-page screenshot, so that it stays sharp when enlarged. */
+const SHOT_SCALE = 4;
 
 /** How many command lines the console input remembers. */
 const COMMAND_HISTORY_MAX = 50;
-
-/** The news banner is read once per page load, not per tab switch. */
-let newsLoaded = false;
-
-/** Print one announcement in the console, date heading first. */
-function logNews(date: number, markdown: string): void {
-  const serial = getPreenfm3Serial();
-  serial.logLocal('');
-  serial.logLocal(`- ${formatNewsDate(date)} -`, 'date');
-  serial.logLocal('');
-  for (const line of markdownToLogLines(markdown)) {
-    serial.logLocal(line.text, line.level);
-  }
-}
 
 const Page = styled.div`
   display: flex;
@@ -55,132 +49,156 @@ const Presets = styled.div`
   @media (max-width: 760px) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+
+  @media (max-width: 520px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 `;
 
-const PresetCard = styled.button<{ $active: boolean }>`
-  position: relative;
-  container-type: inline-size;
-  background: ${(p) => p.theme.colors.panel};
-  border: 1px solid ${(p) => (p.$active ? p.theme.colors.primary : p.theme.colors.border)};
-  border-radius: 8px;
-  padding: 10px 20px 10px 12px;
+const PresetCard = styled.button<{ $active: boolean; $color: string }>`
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  justify-content: space-between;
   gap: 10px;
   min-width: 0;
+  min-height: 84px;
   height: auto;
+  padding: 10px;
   text-align: left;
-  cursor: pointer;
   color: inherit;
   font: inherit;
-  overflow: hidden;
+  background: ${(p) => (p.$active ? p.theme.colors.panelHover : p.theme.colors.panel)};
+  border: 2px solid ${(p) => (p.$active ? p.$color : p.theme.colors.border)};
+  border-radius: 12px;
+  cursor: pointer;
   transition: border-color 0.15s, background 0.15s;
 
   &:hover {
-    border-color: ${(p) => p.theme.colors.primary};
+    border-color: ${(p) => p.$color};
   }
-
-  ${(p) => p.$active && `box-shadow: 0 0 0 1px ${p.theme.colors.primary} inset;`}
 `;
 
-/** Scales with the card, so that the preset name keeps some room. */
+const PresetTop = styled.span`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+`;
+
 const PresetLogo = styled.img`
   flex: none;
-  width: clamp(32px, 38cqw, 62px);
-  aspect-ratio: 1;
+  width: 38px;
+  height: 38px;
 `;
 
 const PresetText = styled.span`
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex: 1 1 auto;
   min-width: 0;
 `;
 
-const MeterTrack = styled.div`
-  position: absolute;
-  top: 6px;
-  bottom: 6px;
-  right: 5px;
-  width: 10px;
-  border-radius: 3px;
-  background: rgba(0, 0, 0, 0.35);
-  overflow: hidden;
+const PresetNum = styled.span<{ $background: string; $color: string }>`
+  flex: none;
+  align-self: flex-start;
   display: flex;
-  align-items: flex-end;
-  pointer-events: none;
-`;
-
-const MeterFill = styled.div<{ $pct: number }>`
-  width: 100%;
-  height: ${(p) => p.$pct}%;
-  border-radius: 3px;
-  background: linear-gradient(
-    to top,
-    #3ad16b 0%,
-    #3ad16b 55%,
-    #f0c64a 78%,
-    #ff5a5a 100%
-  );
-  transition: height 0.12s linear;
-`;
-
-const PresetNum = styled.span`
-  display: block;
-  font-size: 28px;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  font-size: 17px;
   font-weight: 700;
   line-height: 1;
-  color: ${(p) => p.theme.colors.primary};
+  color: ${(p) => p.$color};
+  background: ${(p) => p.$background};
 `;
 
 const PresetName = styled.span`
   display: block;
-  font-size: 13px;
-  color: ${(p) => p.theme.colors.text};
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
   overflow-wrap: anywhere;
 `;
 
 const PresetField = styled.span`
   display: block;
-  font-size: 11px;
+  margin-top: 2px;
+  font-size: 13px;
   color: ${(p) => p.theme.colors.textMuted};
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
 `;
 
-const Header = styled.header`
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-bottom: 12px;
+const MeterTrack = styled.span`
+  display: block;
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+`;
 
-  h1 {
-    margin: 0 0 4px;
-    font-size: 20px;
-    font-weight: 600;
-    color: ${(p) => p.theme.colors.text};
+/** The gradient spans the whole track; the level uncovers it from the left. */
+const MeterFill = styled.span`
+  display: block;
+  height: 100%;
+  background: linear-gradient(to right, #3ad16b 55%, #f0c64a 78%, #ff5a5a 100%);
+  transition: clip-path 0.12s linear;
+`;
+
+const DeviceBar = styled.section`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  padding: 10px 12px 10px 18px;
+  background: ${(p) => p.theme.colors.panel};
+  border: 1px solid ${(p) => p.theme.colors.border};
+  border-radius: 12px;
+`;
+
+const LEVEL_COLORS = { ok: '#7ddc8b', err: '#ff7f7f', muted: '#8a97a8' } as const;
+
+const ConnLabel = styled.div<{ $level: keyof typeof LEVEL_COLORS }>`
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 600;
+
+  &::before {
+    content: '';
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: ${(p) => LEVEL_COLORS[p.$level]};
   }
 `;
 
-const ConnLabel = styled.div<{ $level: 'muted' | 'ok' | 'err' }>`
-  color: ${(p) =>
-    p.$level === 'ok'
-      ? '#7ddc8b'
-      : p.$level === 'err'
-        ? '#ff7f7f'
-        : p.theme.colors.textMuted};
+const Stat = styled.div`
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  white-space: nowrap;
+  color: ${(p) => p.theme.colors.textMuted};
+
+  strong {
+    font-weight: 600;
+    color: ${(p) => p.theme.colors.text};
+    font-variant-numeric: tabular-nums;
+  }
 `;
 
 const Hint = styled.div`
   color: ${(p) => p.theme.colors.textMuted};
-  font-size: 12px;
+  font-size: 13px;
 `;
 
 const Bar = styled.div`
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 8px 12px;
   align-items: center;
+  margin-left: auto;
 `;
 
 const Button = styled.button`
@@ -188,8 +206,11 @@ const Button = styled.button`
   color: ${(p) => p.theme.colors.text};
   background: ${(p) => p.theme.colors.button};
   border: 1px solid ${(p) => p.theme.colors.border};
-  border-radius: 6px;
-  padding: 7px 10px;
+  border-radius: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 
   &:hover:not(:disabled) {
@@ -200,6 +221,27 @@ const Button = styled.button`
   &:disabled {
     opacity: 0.42;
     cursor: not-allowed;
+  }
+`;
+
+const PrimaryButton = styled(Button)`
+  color: ${(p) => (p.theme.name === 'dark' ? '#0d1625' : '#ffffff')};
+  background: ${(p) => p.theme.colors.primary};
+  border-color: ${(p) => p.theme.colors.primary};
+
+  &:hover:not(:disabled) {
+    background: ${(p) => p.theme.colors.primaryHover};
+  }
+`;
+
+const GhostButton = styled(Button)`
+  padding: 0 12px;
+  color: ${(p) => p.theme.colors.textMuted};
+  background: transparent;
+  border-color: transparent;
+
+  &:hover:not(:disabled) {
+    color: ${(p) => p.theme.colors.text};
   }
 `;
 
@@ -214,98 +256,59 @@ const AutoLabel = styled.label`
 
 const Main = styled.main`
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 280px);
+  grid-template-columns: minmax(0, 1fr) 322px;
   gap: 18px;
-  align-items: start;
 
-  @media (max-width: 760px) {
-    grid-template-columns: 1fr;
+  @media (max-width: 860px) {
+    grid-template-columns: minmax(0, 1fr);
   }
-`;
-
-/** Console log plus the older-news list under it. */
-const ConsoleColumn = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-width: 0;
-`;
-
-const NewsList = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-`;
-
-const NewsButton = styled.button`
-  font: inherit;
-  font-size: 0.8rem;
-  color: ${(p) => p.theme.colors.text};
-  background: ${(p) => p.theme.colors.button};
-  border: 1px solid ${(p) => p.theme.colors.border};
-  border-radius: 6px;
-  padding: 5px 10px;
-  cursor: pointer;
-
-  &:hover {
-    background: ${(p) => p.theme.colors.buttonHover};
-    border-color: ${(p) => p.theme.colors.borderHover};
-  }
-`;
-
-const SideColumn = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  min-width: 0;
 `;
 
 const Panel = styled.section`
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   background: ${(p) => p.theme.colors.panel};
   border: 1px solid ${(p) => p.theme.colors.border};
-  border-radius: 8px;
-  padding: 12px;
+  border-radius: 12px;
+  overflow: hidden;
 `;
 
-const PanelTitle = styled.h2`
-  margin: 18px 0 8px;
-  font-size: 13px;
-  font-weight: 600;
-  color: ${(p) => p.theme.colors.textMuted};
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+const PanelHeader = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px 6px 18px;
 
-  &:first-child {
-    margin-top: 0;
+  h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
   }
 `;
 
+/** Takes the height of the row; its content scrolls and never stretches it. */
 const LogBox = styled.div`
-  margin: 12px 0 0;
-  min-height: 360px;
-  height: calc(34vh + 200px);
-  display: flex;
-  flex-direction: column;
+  position: relative;
+  flex: 1 1 auto;
+  min-height: max(380px, calc(34vh + 160px));
   background: #0d1625;
-  border: 1px solid ${(p) => p.theme.colors.border};
-  border-radius: 6px;
   font-family: var(--app-font-digit);
   font-size: 14px;
-  line-height: 1.4;
+  line-height: 1.5;
   cursor: text;
 
-  @media (max-width: 760px) {
-    min-height: 320px;
-    height: calc(28vh + 200px);
+  @media (max-width: 860px) {
+    min-height: calc(28vh + 200px);
   }
 `;
 
 /** Scrollable log lines plus the inline prompt. */
 const LogScroll = styled.div`
-  flex: 1 1 auto;
-  min-height: 0;
+  position: absolute;
+  inset: 0;
   overflow: auto;
-  padding: 10px 10px 0;
+  padding: 14px 16px 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 `;
@@ -364,7 +367,6 @@ function logLineColor(text: string, level: LogEntry['level']): string {
   if (text.startsWith('dir ')) return LOG_CYAN;
   if (text.startsWith('d ')) return LOG_BLUE;
   if (text.startsWith('f ')) return LOG_LIGHT_BLUE;
-  if (level === 'title' || level === 'date') return LOG_LIGHT_BLUE;
   if (level === 'ok') return LOG_GREEN;
   if (level === 'warn') return LOG_YELLOW;
   if (level === 'err') return LOG_RED;
@@ -377,86 +379,54 @@ const LogLine = styled.span<{ $color: string }>`
   /* An empty line is a paragraph separator: keep its height. */
   min-height: 1.45em;
   color: ${(p) => p.$color};
-
-  /* News date heading: a band across the whole log, padding included. */
-  &[data-level='date'] {
-    margin: 0 -10px;
-    padding: 2px 10px;
-    background: #1d3354;
-  }
 `;
 
-/** Deploy stamp, under the log box. */
-const DeployLine = styled.div`
-  margin-top: 8px;
+const Footer = styled.footer`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 20px;
   font-size: 0.8rem;
   color: ${(p) => p.theme.colors.textMuted};
 `;
 
-const StatusCols = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  align-items: stretch;
-`;
-
-const KVGrid = styled.div`
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 4px 14px;
-`;
-
-const KVKey = styled.div`
+const NewsLink = styled.button`
+  min-height: 32px;
+  padding: 0 4px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
   color: ${(p) => p.theme.colors.primary};
+  background: transparent;
+  border: none;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
 `;
 
-const KVValue = styled.div`
-  color: ${(p) => p.theme.colors.text};
-  overflow-wrap: anywhere;
-`;
-
-const Muted = styled.div`
-  color: ${(p) => p.theme.colors.textMuted};
+const ScreenBox = styled.div`
+  flex: 1 1 auto;
+  display: flex;
+  justify-content: center;
+  padding: 12px 10px;
+  background: #000;
 `;
 
 const Canvas = styled.canvas`
   display: block;
-  width: 240px;
+  width: 300px;
   max-width: 100%;
   height: auto;
-  image-rendering: pixelated;
-  background: #000;
-  border: 1px solid ${(p) => p.theme.colors.border};
-  border-radius: 4px;
-  margin-top: 10px;
+  align-self: flex-start;
 `;
 
-const DownloadRow = styled.div`
-  margin-top: 10px;
-`;
-
-function KVList({ lines }: { lines: KV[] }) {
-  if (!lines.length) return <Muted>No data</Muted>;
-  return (
-    <KVGrid>
-      {lines.map(([k, v], i) => (
-        <FragmentRow key={`${k}-${i}`} k={k} v={v} />
-      ))}
-    </KVGrid>
-  );
+function valueOf(lines: KV[], key: string): string | undefined {
+  return lines.find(([k]) => k === key)?.[1];
 }
 
-function FragmentRow({ k, v }: { k: string; v: string }) {
-  return (
-    <>
-      <KVKey>{k}</KVKey>
-      <KVValue>{v}</KVValue>
-    </>
-  );
-}
-
-// Memoized so the 4 Hz meter poll (which re-renders the parent) does not
-// re-diff the log/status/stats subtrees unless their data actually changes.
 // Memoized so the 4 Hz meter poll (which re-renders the parent) does not
 // re-diff the log lines unless their data actually changes. The prompt is
 // rendered by the parent, inside the same scroll container.
@@ -464,32 +434,11 @@ const ConsoleLog = memo(function ConsoleLog({ log }: { log: LogEntry[] }) {
   return (
     <>
       {log.map((entry, i) => (
-        <LogLine key={i} data-level={entry.level} $color={logLineColor(entry.text, entry.level)}>
+        <LogLine key={i} $color={logLineColor(entry.text, entry.level)}>
           {entry.text}
         </LogLine>
       ))}
     </>
-  );
-});
-
-const StatusStats = memo(function StatusStats({
-  status,
-  stats,
-}: {
-  status: KV[];
-  stats: KV[];
-}) {
-  return (
-    <StatusCols>
-      <div>
-        <PanelTitle>Status</PanelTitle>
-        <KVList lines={status} />
-      </div>
-      <div>
-        <PanelTitle>Stats</PanelTitle>
-        <KVList lines={stats} />
-      </div>
-    </StatusCols>
   );
 });
 
@@ -518,13 +467,14 @@ export function Preenfm3Console() {
   const historyIndexRef = useRef(-1); // -1 = editing a fresh line
   const historyDraftRef = useRef('');
   const [flashOpen, setFlashOpen] = useState(false);
-  const [dumpOpen, setDumpOpen] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const refocusRef = useRef(false);
   const logScrollRef = useRef<HTMLDivElement | null>(null);
-  const [olderNews, setOlderNews] = useState<{ file: string; date: number }[]>([]);
-  const [openNews, setOpenNews] = useState<{ file: string; date: number } | null>(null);
+  const shotRef = useRef<HTMLCanvasElement | null>(null);
+  const [news, setNews] = useState<NewsEntry[]>([]);
+  const [newsOpen, setNewsOpen] = useState(false);
+  const [latestFirmware, setLatestFirmware] = useState<AvailableFirmware | null>(null);
 
   const {
     connected,
@@ -534,22 +484,51 @@ export function Preenfm3Console() {
     connectionLevel,
     log,
     status,
-    stats,
     presets,
     screenshot,
     meters,
   } = state;
 
-  // First init message: the three newest announcements, newest last, once per page load.
-  // The rest are listed under the console and open in a popup.
+  // The popup opens by itself until the newest announcement has been closed once.
   useEffect(() => {
-    if (newsLoaded) return;
-    newsLoaded = true;
-    void loadLatestNews().then((entries) => {
-      for (const entry of [...entries].reverse()) logNews(entry.date, entry.markdown);
+    let cancelled = false;
+    void listNews().then((entries) => {
+      if (cancelled) return;
+      setNews(entries);
+      if (hasUnseenNews(entries, loadSeenNews())) setNewsOpen(true);
     });
-    void listNews().then((all) => setOlderNews(all.slice(NEWS_ON_STARTUP)));
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  const closeNews = useCallback(() => {
+    if (news.length > 0) saveSeenNews(news[0].file);
+    setNewsOpen(false);
+  }, [news]);
+
+  useEffect(() => {
+    if (!connected) return;
+    let cancelled = false;
+    void loadLatestFirmware().then((fw) => {
+      if (!cancelled) setLatestFirmware(fw);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [connected]);
+
+  const firmware = valueOf(status, 'firmware');
+  const newFirmware =
+    connected &&
+    latestFirmware &&
+    shouldOfferFirmware(latestFirmware, firmware ?? '', presets.map((preset) => preset.field))
+      ? latestFirmware
+      : null;
+  const deviceStats: [string, string | undefined][] = [
+    [t('console.firmware'), firmware],
+    [t('console.usbAudio'), valueOf(status, 'usb_audio')],
+  ];
 
   // Poll `dump 13` every 250 ms while enabled, mounted and connected.
   // Self-scheduled so a slow reply never piles up requests.
@@ -581,11 +560,18 @@ export function Preenfm3Console() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !screenshot) return;
+    const shot = document.createElement('canvas');
+    shot.width = screenshot.width;
+    shot.height = screenshot.height;
+    const shotCtx = shot.getContext('2d');
     const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const image = ctx.createImageData(screenshot.width, screenshot.height);
+    if (!shotCtx || !ctx) return;
+    const image = shotCtx.createImageData(screenshot.width, screenshot.height);
     image.data.set(screenshot.rgba);
-    ctx.putImageData(image, 0, 0);
+    shotCtx.putImageData(image, 0, 0);
+    shotRef.current = shot;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(shot, 0, 0, canvas.width, canvas.height);
   }, [screenshot]);
 
   const disabled = !connected || busy;
@@ -646,8 +632,9 @@ export function Preenfm3Console() {
     }
   };
 
+  // The saved image keeps the native size of the device screen.
   const downloadPng = () => {
-    const canvas = canvasRef.current;
+    const canvas = shotRef.current;
     if (!canvas) return;
     canvas.toBlob((blob) => {
       if (!blob) return;
@@ -668,89 +655,108 @@ export function Preenfm3Console() {
 
   return (
     <Page>
-      <Presets>
+      <DeviceBar aria-label={t('console.device')}>
+        <ConnLabel $level={connectionLevel} title={connectionLabel}>
+          {connected && connectionLevel === 'ok' ? t('console.connected') : connectionLabel}
+        </ConnLabel>
+        {connected ? (
+          deviceStats.map(([label, value]) =>
+            value ? (
+              <Stat key={label}>
+                {label} <strong>{value}</strong>
+              </Stat>
+            ) : null,
+          )
+        ) : (
+          <Hint>{t('console.requiresV2')}</Hint>
+        )}
+        <Bar>
+          {connected ? (
+            <>
+              <AutoLabel>
+                <input
+                  type="checkbox"
+                  checked={pullMeters}
+                  onChange={(e) => setPullMeters(e.target.checked)}
+                />
+                {t('console.liveMeters')}
+              </AutoLabel>
+              <Button onClick={() => void disconnect()}>{t('console.disconnect')}</Button>
+              {newFirmware && (
+                <PrimaryButton
+                  onClick={() => setFlashOpen(true)}
+                  disabled={disabled}
+                  title={t('console.newFirmwareHint', {
+                    version: `v${formatFirmwareVersion(newFirmware)}`,
+                  })}
+                >
+                  {t('console.newFirmware')}
+                </PrimaryButton>
+              )}
+            </>
+          ) : (
+            <>
+              <Button onClick={() => void connect(false)} disabled={!serialAvailable}>
+                {t('console.showAllPorts')}
+              </Button>
+              <PrimaryButton onClick={() => void connect(true)} disabled={!serialAvailable}>
+                {t('console.connect')}
+              </PrimaryButton>
+            </>
+          )}
+        </Bar>
+      </DeviceBar>
+
+      <Presets aria-label={t('console.instruments')}>
         {displayPresets.map((preset) => {
           const num = Number(preset.num);
           // No reading for this instrument means -60 dB (empty).
           const db = dbByNum.get(num) ?? -60;
-          // No connection → empty meter (track/border only).
-          const pct = connected
-            ? Math.max(0, Math.min(100, ((db + 60) / 60) * 100))
-            : 0;
+          const pct = Math.max(0, Math.min(100, ((db + 60) / 60) * 100));
           const logo = engineLogo(preset.field);
+          const color = instrumentColor(num);
+          const active = num === selectedTimbre;
           return (
             <PresetCard
               key={preset.num}
-              $active={num === selectedTimbre}
+              $active={active}
+              $color={color.background}
+              aria-pressed={active}
               onClick={() => setSelectedTimbre(num)}
             >
-              {logo && <PresetLogo src={logo} alt="" />}
-              <PresetText>
-                <PresetNum>{preset.num}</PresetNum>
-                {preset.name || preset.field ? (
-                  <PresetName>{preset.name || preset.field}</PresetName>
-                ) : null}
-                {preset.field ? <PresetField>{preset.field}</PresetField> : null}
-              </PresetText>
+              <PresetTop>
+                {logo && <PresetLogo src={logo} alt="" />}
+                <PresetText>
+                  {preset.name || preset.field ? (
+                    <PresetName>{preset.name || preset.field}</PresetName>
+                  ) : null}
+                  {preset.field ? <PresetField>{preset.field}</PresetField> : null}
+                </PresetText>
+                <PresetNum $background={color.background} $color={color.text}>
+                  {preset.num}
+                </PresetNum>
+              </PresetTop>
               <MeterTrack>
-                <MeterFill $pct={pct} />
+                <MeterFill style={{ clipPath: `inset(0 ${100 - pct}% 0 0)` }} />
               </MeterTrack>
             </PresetCard>
           );
         })}
       </Presets>
 
-      <Bar className="Preenfm3Console__Bar">
-        <Button onClick={() => void connect(true)} disabled={connected || !serialAvailable}>
-          Connect
-        </Button>
-        <Button onClick={() => void connect(false)} disabled={connected || !serialAvailable}>
-          Show all ports
-        </Button>
-        <Button onClick={() => void disconnect()} disabled={!connected}>
-          Disconnect
-        </Button>
-        <AutoLabel>
-          <input
-            type="checkbox"
-            checked={pullMeters}
-            disabled={!connected}
-            onChange={(e) => setPullMeters(e.target.checked)}
-          />
-          Live meters
-        </AutoLabel>
-      </Bar>
-
       <Main className="Preenfm3Console__Main">
-        <ConsoleColumn>
         <Panel className="Preenfm3Console__Panel">
-          <Header>
-            <h1>preenfm3 console</h1>
-            <ConnLabel $level={connectionLevel}>{connectionLabel}</ConnLabel>
-            {!connected ? (
-              <Hint>
-                This app requires V2. On V1, use “Upgrade V1 to V2” in the menu.
-              </Hint>
-            ) : null}
-          </Header>
-          <Bar>
-            <Button onClick={() => setFlashOpen(true)} disabled={disabled}>
-              Firmware flash
-            </Button>
-            <Button onClick={() => setDumpOpen(true)} disabled={disabled}>
-              Firmware dump
-            </Button>
-            <Button style={{ marginLeft: 'auto' }} onClick={clearLog}>
-              Clear
-            </Button>
-          </Bar>
-
+          <PanelHeader>
+            <h2>{t('console.log')}</h2>
+            <GhostButton onClick={clearLog}>{t('console.clear')}</GhostButton>
+          </PanelHeader>
           <LogBox onClick={handleLogClick}>
             <LogScroll ref={logScrollRef}>
               <ConsoleLog log={log} />
               <PromptRow>
                 <PromptLabel>pfm3 &gt;</PromptLabel>
                 <PromptInput
+                  aria-label={t('console.command')}
                   ref={inputRef}
                   value={cmd}
                   autoComplete="off"
@@ -799,60 +805,44 @@ export function Preenfm3Console() {
               </PromptRow>
             </LogScroll>
           </LogBox>
+        </Panel>
 
-          <DeployLine>
+        <Panel className="Preenfm3Console__Panel">
+          <PanelHeader>
+            <h2>{t('console.screen')}</h2>
+            <div>
+              <GhostButton onClick={() => void takeScreenshot(true)} disabled={disabled}>
+                {t('console.refresh')}
+              </GhostButton>
+              <GhostButton onClick={downloadPng} disabled={!screenshot}>
+                {t('console.savePng')}
+              </GhostButton>
+            </div>
+          </PanelHeader>
+          <ScreenBox>
+            <Canvas ref={canvasRef} width={SHOT_W * SHOT_SCALE} height={SHOT_H * SHOT_SCALE} />
+          </ScreenBox>
+        </Panel>
+      </Main>
+
+      <Footer>
+        <span>
             {t('common.deployedOn', 'v{{version}} deployed on', { version: __APP_VERSION__ })}{' '}
             {new Date(__APP_BUILD_TIME__).toLocaleString(i18n.language, {
               dateStyle: 'medium',
               timeStyle: 'short',
             })}
             {__APP_BUILD_NUMBER__ ? ` - build ${__APP_BUILD_NUMBER__}` : ''}
-          </DeployLine>
-        </Panel>
-
-        {olderNews.length > 0 ? (
-          <Panel className="Preenfm3Console__Panel">
-            <PanelTitle>Older news</PanelTitle>
-            <NewsList>
-              {olderNews.map((entry) => (
-                <NewsButton
-                  key={entry.file}
-                  type="button"
-                  onClick={() => setOpenNews(entry)}
-                >
-                  {formatNewsDate(entry.date)}
-                </NewsButton>
-              ))}
-            </NewsList>
-          </Panel>
-        ) : null}
-        </ConsoleColumn>
-
-        <SideColumn>
-          <Panel className="Preenfm3Console__Panel">
-            <PanelTitle>Screenshot</PanelTitle>
-            <Bar>
-              <Button onClick={() => void takeScreenshot(true)} disabled={disabled}>
-                Screenshot
-              </Button>
-            </Bar>
-            <Canvas ref={canvasRef} width={SHOT_W} height={SHOT_H} />
-            <DownloadRow>
-              <Button onClick={downloadPng} disabled={!screenshot}>
-                Download PNG
-              </Button>
-            </DownloadRow>
-          </Panel>
-
-          <Panel className="Preenfm3Console__Panel">
-            <StatusStats status={status} stats={stats} />
-          </Panel>
-        </SideColumn>
-      </Main>
+        </span>
+        {news.length > 0 && (
+          <NewsLink type="button" onClick={() => setNewsOpen(true)}>
+            {t('news.heading')}
+          </NewsLink>
+        )}
+      </Footer>
 
       {flashOpen && <FlashFirmwareModal onClose={() => setFlashOpen(false)} />}
-      {dumpOpen && <FirmwareDumpModal onClose={() => setDumpOpen(false)} />}
-      {openNews && <NewsModal {...openNews} onClose={() => setOpenNews(null)} />}
+      {newsOpen && <NewsModal entries={news} onClose={closeNews} />}
     </Page>
   );
 }

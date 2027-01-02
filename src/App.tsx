@@ -32,6 +32,8 @@ import { useSerialConnection } from './serial/useSerialConnection';
 import { useSerialPatchSync } from './serial/useSerialPatchSync';
 import { useConsolePresets } from './serial/useConsolePresets';
 import { useVisibleTabs } from './navigation/useVisibleTabs';
+import { engineLogo } from './navigation/engineLogos';
+import { instrumentColor } from './theme/instrumentColors';
 import { TAB_META, type AppScreen } from './navigation/tabs';
 
 const AppContainer = styled.div<{ $starfield: boolean }>`
@@ -238,23 +240,35 @@ const Nav = styled.nav<{ $maxWidth: number }>`
 const ConsoleInfo = styled.div`
   flex: 1 1 auto;
   display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 16px;
-  padding: 0 8px 6px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 0 12px 5px 8px;
   min-width: 0;
   white-space: nowrap;
-  overflow: hidden;
 
   .console-info-num {
-    font-size: 1.4rem;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    font-size: 17px;
     font-weight: 700;
     line-height: 1;
-    color: ${props => props.theme.colors.primary};
+  }
+
+  .console-info-logo {
+    flex: none;
+    width: 28px;
+    height: 28px;
   }
 
   .console-info-name {
     font-size: 1.15rem;
+    font-weight: 600;
     color: ${props => props.theme.colors.text};
     overflow: hidden;
     text-overflow: ellipsis;
@@ -263,8 +277,6 @@ const ConsoleInfo = styled.div`
   .console-info-engine {
     font-size: 0.8rem;
     color: ${props => props.theme.colors.textMuted};
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
   }
 `;
 
@@ -290,6 +302,8 @@ export default function App() {
   const selectedTimbre = useSynthStore((s) => s.selectedTimbre);
   const presets = useConsolePresets();
   const currentPreset = presets.find((p) => Number(p.num) === selectedTimbre);
+  const presetColor = instrumentColor(selectedTimbre);
+  const presetLogo = currentPreset && engineLogo(currentPreset.field);
   const visibleTabs = useVisibleTabs();
   const visibleTabIds = visibleTabs.map((tab) => tab.id);
   const leftTabs = visibleTabs.filter((tab) => !tab.alignRight);
@@ -352,11 +366,19 @@ export default function App() {
             ))}
           </div>
 
-          {USE_CONSOLE_DEVICE && (
+          {USE_CONSOLE_DEVICE && serialConnected && currentPreset && (
             <ConsoleInfo>
-              <span className="console-info-num">{selectedTimbre}</span>
-              <span className="console-info-name">{currentPreset?.name || '—'}</span>
-              <span className="console-info-engine">{currentPreset?.field || '—'}</span>
+              <span
+                className="console-info-num"
+                style={{ background: presetColor.background, color: presetColor.text }}
+              >
+                {selectedTimbre}
+              </span>
+              {presetLogo && <img className="console-info-logo" src={presetLogo} alt="" />}
+              <span className="console-info-name">{currentPreset.name || currentPreset.field}</span>
+              {currentPreset.name && (
+                <span className="console-info-engine">{currentPreset.field}</span>
+              )}
             </ConsoleInfo>
           )}
 

@@ -252,6 +252,9 @@
     "digitFont": "Digit font",
     "about": "About",
     "info": "Info",
+    "firmware": "Firmware",
+    "flashFirmware": "Flash firmware",
+    "firmwareDump": "Firmware dump",
     "flashBootloader": "DFU bootloader flash",
     "flashBootloaderOpen": "Flash",
     "open": "Open",
@@ -283,8 +286,28 @@
     "version": "Version: {{version}}",
     "close": "Close"
   },
+  "console": {
+    "device": "Device",
+    "instruments": "Instruments",
+    "connected": "Connected",
+    "connect": "Connect",
+    "showAllPorts": "Show all ports",
+    "disconnect": "Disconnect",
+    "liveMeters": "Live meters",
+    "newFirmware": "New firmware",
+    "newFirmwareHint": "Version {{version}} is available",
+    "requiresV2": "This app requires V2. On V1, use “Upgrade V1 to V2” in the menu.",
+    "firmware": "Firmware",
+    "usbAudio": "USB audio",
+    "log": "Console",
+    "command": "Console command",
+    "clear": "Clear",
+    "screen": "Screen",
+    "refresh": "Refresh",
+    "savePng": "Save PNG"
+  },
   "news": {
-    "title": "News of {{date}}",
+    "heading": "News",
     "loading": "Loading…",
     "loadError": "Could not load the news: {{error}}",
     "close": "Close"
@@ -681,7 +704,7 @@
     "progress": "{{pct}} % - {{loaded}} / {{total}} KB",
     "noWebUsb": "WebUSB is not available in this browser. Use Chrome or Edge over https or localhost.",
     "missingImages": "Missing in bin/: {{names}}. The upgrade needs the newest p3_boot_*.bin and the newest p3_*_small.bin.",
-    "done": "The minimal firmware is flashed, so your preenfm3 can now communicate with the console. Go to the home page, connect, then use “Firmware flash” to install the real firmware."
+    "done": "The minimal firmware is flashed, so your preenfm3 can now communicate with the console. Go to the home page, connect, then use “Flash firmware” in the ☰ menu to install the real firmware."
   },
   "transferBenchmark": {
     "title": "File transfer benchmark",

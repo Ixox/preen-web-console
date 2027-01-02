@@ -183,8 +183,8 @@ button behaves the same outside Docker.
 
 ### 5.2 Release announcements (`news/`)
 
-The console prints the three newest announcements on load and lists the older
-ones under the log, where a click prints them too. They are plain Markdown
+The news popup opens once for each new announcement, and lists the older ones.
+It can be reopened from the bottom of the console page. They are plain Markdown
 files named `announce_DD_MM_YYYY.md` (`_2`, `_3`… for more on the same day),
 read from `~/preen-web-console/news/` through a read-only bind mount — adding
 one needs no rebuild.
@@ -354,7 +354,7 @@ requires `docker compose pull` before every `up -d`.
 | Old version still served | `Cache-Control` on `index.html` lost, or the reverse proxy caches HTML. |
 | Jenkins clone fails | `GIT_CREDENTIALS` does not match a credential ID, or the repo is private and the credential lacks access. |
 | No **Firmware x.yy** / **Bootloader x.yy** button in a flash modal | `~/preen-web-console/bin` is empty, not mounted, or holds no file named `p3_<major>_<minor>[letter].bin` / `p3_boot_<major>_<minor>[letter].bin`. Check `curl https://<host>/bin/` returns a JSON listing. |
-| No news in the console | `~/preen-web-console/news` is empty or not mounted, or the files are not named `announce_DD_MM_YYYY.md`. Check `curl https://<host>/news/` returns a JSON listing. |
+| No news popup | `~/preen-web-console/news` is empty or not mounted, or the files are not named `announce_DD_MM_YYYY.md`. Check `curl https://<host>/news/` returns a JSON listing. |
 | No **Library** pane in a section of the SD card tab | Its folder (`banks`, `firmware`, `dx7` or `scala` in `~/preen-web-console`) is empty or not mounted, or no file has an 8.3 name with the right extension. Check `curl https://<host>/banks/` returns a JSON listing. |
 | *Upgrade V1 to V2* says images are missing | A `p3_*_small.bin` or a `p3_boot_*.bin` is absent from `~/preen-web-console/bin`. The `Go !` button stays disabled until both are there. |
 | `permission denied` when copying a firmware to `bin/` | The folder was created by Docker as `root`; recreate it: `sudo rm -rf ~/preen-web-console/bin && mkdir ~/preen-web-console/bin`, then `docker compose up -d`. |
