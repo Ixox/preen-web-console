@@ -172,8 +172,10 @@ type FirmwareDumpState = 'header' | 'body' | 'crc' | 'ok' | null;
 
 const FILE_PUSH_MAX_BYTES = 32 * 1024 * 1024;
 const FILE_PUSH_CHUNK = 4096;
-/** Silence that marks the end of an abandoned screenshot. */
-const SHOT_QUIET_MS = 500;
+/** Silence that marks the end of an abandoned binary body. */
+const BODY_QUIET_MS = 500;
+/** Chrome defaults to 255 bytes, far less than one dump. */
+const SERIAL_BUFFER_BYTES = 64 * 1024;
 
 /** The screenshot started, then its image data could not be read. */
 class BrokenShotError extends Error {}
@@ -1293,10 +1295,7 @@ export class Preenfm3Serial {
         this.pullReq.count = Number(match[1]);
         this.pullReq.onProgress?.(0, this.pullReq.count);
         this.pullState = 'body';
-        if (this.pullTimer !== null) {
-          clearTimeout(this.pullTimer);
-          this.pullTimer = setTimeout(() => this.failPull(new Error('timeout')), 15000);
-        }
+        this.stopBodyTimers();
         return;
       }
       if (this.pullState === 'trailer') {
@@ -1324,13 +1323,7 @@ export class Preenfm3Serial {
         this.fwDumpReq.version = match[2];
         this.fwDumpReq.onProgress?.(0, this.fwDumpReq.count);
         this.fwDumpState = 'body';
-        if (this.fwDumpTimer !== null) {
-          clearTimeout(this.fwDumpTimer);
-          this.fwDumpTimer = setTimeout(
-            () => this.failFirmwareDump(new Error('timeout')),
-            30000,
-          );
-        }
+        this.stopBodyTimers();
         return;
       }
       if (this.fwDumpState === 'crc') {
@@ -1364,6 +1357,7 @@ export class Preenfm3Serial {
         }
         this.presetReq.count = header.count;
         this.presetState = 'body';
+        this.stopBodyTimers();
         return;
       }
       if (this.presetState === 'trailer') {
@@ -1387,6 +1381,7 @@ export class Preenfm3Serial {
         this.dumpReq.count = header.count;
         this.dumpReq.kind = header.kind;
         this.dumpState = 'body';
+        this.stopBodyTimers();
         return;
       }
       if (this.dumpState === 'trailer') {
@@ -1438,7 +1433,27 @@ export class Preenfm3Serial {
     // notifications) is not a response to what the user typed: drop it.
   }
 
+  /**
+   * While a body is read, its own idle timeout applies. The request timer must
+   * not release the lock, or the next reply would be swallowed as body bytes.
+   */
+  private stopBodyTimers(): void {
+    for (const timer of [this.presetTimer, this.dumpTimer, this.pullTimer, this.fwDumpTimer]) {
+      if (timer !== null) clearTimeout(timer);
+    }
+    this.presetTimer = null;
+    this.dumpTimer = null;
+    this.pullTimer = null;
+    this.fwDumpTimer = null;
+  }
+
   private async pumpLoop(sid: number): Promise<void> {
+    while (this.connected && sid === this.session) {
+      await this.pumpUntilError(sid);
+    }
+  }
+
+  private async pumpUntilError(sid: number): Promise<void> {
     try {
       while (this.connected && sid === this.session && this.queue) {
         const queue = this.queue;
@@ -1446,6 +1461,7 @@ export class Preenfm3Serial {
           const body = await queue.readExactly(this.presetReq.count * 4, 10000);
           this.presetReq.records = parsePresetRecords(body, this.presetReq.count);
           this.presetState = 'trailer';
+          this.presetTimer = setTimeout(() => this.failPreset(new Error('timeout')), 10000);
           continue;
         }
         if (this.dumpState === 'body' && this.dumpReq) {
@@ -1453,6 +1469,7 @@ export class Preenfm3Serial {
           const body = await queue.readExactly(total, 10000);
           this.dumpReq.body = body;
           this.dumpState = 'trailer';
+          this.dumpTimer = setTimeout(() => this.failDump(new Error('timeout')), 10000);
           continue;
         }
         if (this.pullState === 'body' && this.pullReq) {
@@ -1504,6 +1521,7 @@ export class Preenfm3Serial {
             req.body = body;
           }
           this.pullState = 'trailer';
+          this.pullTimer = setTimeout(() => this.failPull(new Error('timeout')), 15000);
           continue;
         }
         if (this.fwDumpState === 'body' && this.fwDumpReq) {
@@ -1550,6 +1568,10 @@ export class Preenfm3Serial {
           }
           req.body = body;
           this.fwDumpState = 'crc';
+          this.fwDumpTimer = setTimeout(
+            () => this.failFirmwareDump(new Error('timeout')),
+            30000,
+          );
           continue;
         }
         if (this.shotState === 'body' || this.shotState === 'rle') {
@@ -1559,7 +1581,7 @@ export class Preenfm3Serial {
           } catch (e) {
             if (!this.connected || sid !== this.session) throw e;
             // A broken image only fails the screenshot, not the whole reader.
-            await this.discardShot();
+            await this.discardBody();
             this.failShot(new BrokenShotError((e as Error).message));
           }
           continue;
@@ -1575,9 +1597,16 @@ export class Preenfm3Serial {
         this.dispatchLine(line);
       }
     } catch (e) {
-      if (this.connected && sid === this.session) {
-        this.log('Reader error: ' + (e as Error).message, 'err');
-      }
+      if (!this.connected || sid !== this.session) return;
+      const err = e as Error;
+      this.log('Reader error: ' + err.message, 'err');
+      // A short body only fails its own command, not the whole reader.
+      await this.discardBody();
+      if (sid !== this.session) return;
+      this.failPreset(err);
+      this.failDump(err);
+      this.failPull(err);
+      this.failFirmwareDump(err);
     }
   }
 
@@ -1591,8 +1620,8 @@ export class Preenfm3Serial {
     this.setScreenshot({ width: SHOT_W, height: SHOT_H, rgba });
   }
 
-  /** Drop the rest of a broken image: read until the device goes quiet. */
-  private async discardShot(timeoutMs = 5000): Promise<void> {
+  /** Drop the rest of a broken body: read until the device goes quiet. */
+  private async discardBody(timeoutMs = 5000): Promise<void> {
     const queue = this.queue;
     if (!queue) return;
     // The command timeout must not release the lock while bytes still arrive.
@@ -1600,7 +1629,7 @@ export class Preenfm3Serial {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       try {
-        await queue.readAvailable(SHOT_QUIET_MS);
+        await queue.readAvailable(BODY_QUIET_MS);
       } catch {
         break;
       }
@@ -1659,7 +1688,7 @@ export class Preenfm3Serial {
   private async openPort(selected: SerialPort): Promise<void> {
     this.port = selected;
     try {
-      await selected.open({ baudRate: 115200 });
+      await selected.open({ baudRate: 115200, bufferSize: SERIAL_BUFFER_BYTES });
     } catch (e) {
       this.log('Could not open port: ' + (e as Error).message, 'err');
       this.log('Close miniterm/pyserial if it is using the port.', 'warn');

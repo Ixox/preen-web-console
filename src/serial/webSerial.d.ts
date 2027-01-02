@@ -16,7 +16,7 @@ export interface SerialPortSetSignalsOptions {
 export interface SerialPort {
   readable: ReadableStream<Uint8Array> | null;
   writable: WritableStream<Uint8Array> | null;
-  open(options: { baudRate: number }): Promise<void>;
+  open(options: { baudRate: number; bufferSize?: number }): Promise<void>;
   close(): Promise<void>;
   setSignals(options: SerialPortSetSignalsOptions): Promise<void>;
   getInfo?(): SerialPortInfo;
